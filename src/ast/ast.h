@@ -1,7 +1,7 @@
 #ifndef AST_H
 #define AST_H
 
-#include "common.h"
+#include "../common.h"
 
 /* Every construct in our C / C++ / Java / MiniC grammar */
 typedef enum {

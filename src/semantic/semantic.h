@@ -1,8 +1,8 @@
 #ifndef SEMANTIC_H
 #define SEMANTIC_H
 
-#include "ast.h"
-#include "symbol_table.h"
+#include "../ast/ast.h"
+#include "../symbol_table/symbol_table.h"
 
 typedef struct {
     SymbolTable *symtab;

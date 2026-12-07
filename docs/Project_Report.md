@@ -1,9 +1,9 @@
 # Compiler Construction Lab — Project Report
 
-**Project Title:** Design and Implement a Mini Programming Language Compiler using Flex and Bison  
+**Project Title:** De Compiler — Design and Implement a 6-Phase Compiler using Flex, Bison, and Next.js  
 **Institution:** Metropolitan University, Bangladesh — Department of Computer Science and Engineering  
-**Team Members:** `<Add Team Member Names & IDs>`  
-**GitHub Repository:** `<Add GitHub Repository URL>`
+**Author:** Ishmam Hussain  
+**GitHub Repository:** https://github.com/IshmamHussain/Simple-Compiler
 
 ---
 

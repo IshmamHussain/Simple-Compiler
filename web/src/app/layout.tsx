@@ -17,8 +17,8 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Compiler — C / C++ / Java",
-  description: "Minimal 6-phase compiler powered by Flex & Bison.",
+  title: "De Compiler — C / C++ / Java",
+  description: "6-phase compiler powered by Flex & Bison.",
 };
 
 export default function RootLayout({

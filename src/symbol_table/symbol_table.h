@@ -1,7 +1,7 @@
 #ifndef SYMBOL_TABLE_H
 #define SYMBOL_TABLE_H
 
-#include "common.h"
+#include "../common.h"
 
 #define MAX_FUNC_PARAMS 16
 

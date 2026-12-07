@@ -1,6 +1,6 @@
 %{
-#include "common.h"
-#include "ast.h"
+#include "../common.h"
+#include "../ast/ast.h"
 #include "parser.tab.h"
 
 int lex_error_count = 0;

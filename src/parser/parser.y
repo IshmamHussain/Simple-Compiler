@@ -1,6 +1,6 @@
 %{
-#include "common.h"
-#include "ast.h"
+#include "../common.h"
+#include "../ast/ast.h"
 
 extern int yylex(void);
 extern int yylineno;

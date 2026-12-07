@@ -1,10 +1,10 @@
 #include "common.h"
-#include "ast.h"
-#include "symbol_table.h"
-#include "semantic.h"
-#include "tac.h"
-#include "optimizer.h"
-#include "codegen.h"
+#include "ast/ast.h"
+#include "symbol_table/symbol_table.h"
+#include "semantic/semantic.h"
+#include "tac/tac.h"
+#include "optimizer/optimizer.h"
+#include "codegen/codegen.h"
 
 extern FILE *yyin;
 extern int yylineno;

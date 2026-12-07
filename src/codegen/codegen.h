@@ -1,8 +1,8 @@
 #ifndef CODEGEN_H
 #define CODEGEN_H
 
-#include "tac.h"
-#include "symbol_table.h"
+#include "../tac/tac.h"
+#include "../symbol_table/symbol_table.h"
 
 typedef struct AsmLine {
     char *text;

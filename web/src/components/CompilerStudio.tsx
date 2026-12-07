@@ -103,7 +103,7 @@ export function CompilerStudio() {
           <div className="flex items-center gap-2">
             <Terminal className="w-4 h-4 text-blue-400" />
             <h1 className="text-sm font-semibold tracking-tight text-[#f8fafc]">
-              Compiler Studio
+              De Compiler
             </h1>
           </div>
 

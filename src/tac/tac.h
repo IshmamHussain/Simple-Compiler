@@ -1,7 +1,7 @@
 #ifndef TAC_H
 #define TAC_H
 
-#include "ast.h"
+#include "../ast/ast.h"
 
 /* Three Address Code instruction kinds */
 typedef enum {
