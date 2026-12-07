@@ -18,4 +18,5 @@ parser.tab.h
 web/node_modules/
 web/.next/
 web/out/
+*.tsbuildinfo
 .vscode/

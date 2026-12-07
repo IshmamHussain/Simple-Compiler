@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { ExecutionResult, SourceLanguage } from "@/lib/types";
+import { compileInTypeScript } from "@/lib/compiler";
 
 const execFileAsync = promisify(execFile);
 
@@ -44,12 +45,7 @@ function runProcessWithStdin(
 
     child.on("error", (err) => {
       clearTimeout(timer);
-      resolve({
-        stdout,
-        stderr: err.message,
-        exitCode: 1,
-        timedOut: false,
-      });
+      resolve({ stdout, stderr: err.message, exitCode: 1, timedOut: false });
     });
 
     child.on("close", (code) => {
@@ -57,9 +53,7 @@ function runProcessWithStdin(
       resolve({ stdout, stderr, exitCode: code, timedOut });
     });
 
-    if (stdinText) {
-      child.stdin.write(stdinText);
-    }
+    if (stdinText) child.stdin.write(stdinText);
     child.stdin.end();
   });
 }
@@ -85,19 +79,10 @@ async function executeNativeProgram(
     if (language === "c" || language === "cpp") {
       const compiler = language === "c" ? "gcc" : "g++";
       const srcFile = path.join(tmpDir, language === "c" ? "main.c" : "main.cpp");
-      const binFile = path.join(
-        tmpDir,
-        process.platform === "win32" ? "prog.exe" : "prog"
-      );
+      const binFile = path.join(tmpDir, process.platform === "win32" ? "prog.exe" : "prog");
       await fs.writeFile(srcFile, code, "utf8");
 
-      const compRes = await runProcessWithStdin(
-        compiler,
-        [srcFile, "-o", binFile],
-        "",
-        tmpDir,
-        6000
-      );
+      const compRes = await runProcessWithStdin(compiler, [srcFile, "-o", binFile], "", tmpDir, 6000);
       if (compRes.exitCode !== 0) {
         return {
           status: "compile_error",
@@ -110,21 +95,14 @@ async function executeNativeProgram(
 
       const runRes = await runProcessWithStdin(binFile, [], stdinText, tmpDir, 4000);
       return {
-        status: runRes.timedOut
-          ? "timeout"
-          : runRes.exitCode === 0
-          ? "ok"
-          : "runtime_error",
+        status: runRes.timedOut ? "timeout" : runRes.exitCode === 0 ? "ok" : "runtime_error",
         stdout: runRes.stdout,
-        stderr: runRes.timedOut
-          ? "Execution timed out (4s limit)."
-          : runRes.stderr,
+        stderr: runRes.timedOut ? "Execution timed out (4s limit)." : runRes.stderr,
         exitCode: runRes.exitCode,
         execMs: Math.round((performance.now() - start) * 10) / 10,
       };
     }
 
-    /* Java: match public class name if present */
     const classMatch = code.match(/public\s+class\s+([A-Za-z_][A-Za-z0-9_]*)/);
     const anyClassMatch = code.match(/class\s+([A-Za-z_][A-Za-z0-9_]*)/);
     const className = classMatch?.[1] || anyClassMatch?.[1] || "Main";
@@ -142,19 +120,9 @@ async function executeNativeProgram(
       };
     }
 
-    const runRes = await runProcessWithStdin(
-      "java",
-      ["-cp", tmpDir, className],
-      stdinText,
-      tmpDir,
-      4000
-    );
+    const runRes = await runProcessWithStdin("java", ["-cp", tmpDir, className], stdinText, tmpDir, 4000);
     return {
-      status: runRes.timedOut
-        ? "timeout"
-        : runRes.exitCode === 0
-        ? "ok"
-        : "runtime_error",
+      status: runRes.timedOut ? "timeout" : runRes.exitCode === 0 ? "ok" : "runtime_error",
       stdout: runRes.stdout,
       stderr: runRes.timedOut ? "Execution timed out (4s limit)." : runRes.stderr,
       exitCode: runRes.exitCode,
@@ -183,17 +151,27 @@ export async function POST(req: NextRequest) {
       : "c";
 
     if (!code.trim()) {
-      return NextResponse.json(
-        { error: "Source code cannot be empty." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Source code cannot be empty." }, { status: 400 });
+    }
+    if (code.length > 64 * 1024) {
+      return NextResponse.json({ error: "Source code exceeds 64 KB limit." }, { status: 400 });
     }
 
-    if (code.length > 64 * 1024) {
-      return NextResponse.json(
-        { error: "Source code exceeds 64 KB limit." },
-        { status: 400 }
-      );
+    /* Check whether local Flex/Bison binary is available (absent on Vercel serverless) */
+    const compilerPath = getCompilerBinaryPath();
+    let hasLocalBinary = false;
+    if (!process.env.VERCEL && process.env.FORCE_TS_COMPILER !== "1") {
+      try {
+        await fs.access(compilerPath);
+        hasLocalBinary = true;
+      } catch {
+        hasLocalBinary = false;
+      }
+    }
+
+    if (!hasLocalBinary) {
+      const result = compileInTypeScript(code, language, stdinText);
+      return NextResponse.json(result);
     }
 
     const extMap: Record<SourceLanguage, string> = {
@@ -203,44 +181,24 @@ export async function POST(req: NextRequest) {
       minicc: ".mc",
     };
 
-    const compilerPath = getCompilerBinaryPath();
-    try {
-      await fs.access(compilerPath);
-    } catch {
-      return NextResponse.json(
-        {
-          error: `Flex/Bison compiler binary not found at ${compilerPath}.`,
-        },
-        { status: 500 }
-      );
-    }
-
-    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "polycompile_"));
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "decompiler_"));
     const phaseInputPath = path.join(tmpDir, `phase_input${extMap[language]}`);
     await fs.writeFile(phaseInputPath, code, "utf8");
 
     const start = performance.now();
-
-    /* Run Flex/Bison 6-phase analysis and native execution concurrently */
     const [phaseOutput, execution] = await Promise.all([
-      execFileAsync(
-        compilerPath,
-        ["--json", "--lang", language, phaseInputPath],
-        {
-          timeout: 8000,
-          maxBuffer: 4 * 1024 * 1024,
-        }
-      ),
+      execFileAsync(compilerPath, ["--json", "--lang", language, phaseInputPath], {
+        timeout: 8000,
+        maxBuffer: 4 * 1024 * 1024,
+      }),
       executeNativeProgram(code, language, stdinText, tmpDir),
     ]);
 
     const durationMs = Math.round((performance.now() - start) * 10) / 10;
     const parsed = JSON.parse(phaseOutput.stdout);
-
     return NextResponse.json({ ...parsed, durationMs, execution });
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to run compiler engine.";
+    const message = err instanceof Error ? err.message : "Failed to run compiler engine.";
     return NextResponse.json({ error: message }, { status: 500 });
   } finally {
     if (tmpDir) {

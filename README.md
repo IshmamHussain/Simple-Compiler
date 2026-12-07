@@ -57,13 +57,13 @@ An individual Compiler Construction Lab project implementing a **6-phase compile
   make
   ```
 
-### 2. Run the Web App (Local)
+### 2. Run the Web App (Local or Vercel)
 ```bash
 cd web
 npm install
 npm run dev
 ```
-Open `http://localhost:3000` in your browser.
+Open `http://localhost:3000` in your browser. Locally it runs the compiled Flex/Bison binary (`minicc`) + `gcc`/`g++`/`java`; when deployed to **Vercel** (set Root Directory to `web`), it automatically uses the built-in TypeScript 6-phase engine and AST interpreter in `web/src/lib/compiler/`.
 
 ### 3. Run via CLI or Test Suite
 ```powershell
