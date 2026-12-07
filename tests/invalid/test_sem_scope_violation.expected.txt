@@ -1,0 +1,28 @@
+=== ABSTRACT SYNTAX TREE ===
+Program: Program [type=unknown] (line 1)
+  DeclNode: int outer [type=int] (line 2)
+  AssignNode: outer = [type=unknown] (line 3)
+    IntLit: 1 [type=int] (line 3)
+  IfNode: if [type=unknown] (line 5)
+    BinaryOp: == [type=bool] (line 5)
+      VarNode: outer [type=int] (line 5)
+      IntLit: 1 [type=int] (line 5)
+    Block: Block [type=unknown] (line 9)
+      DeclNode: int secret [type=int] (line 6)
+      AssignNode: secret = [type=unknown] (line 7)
+        IntLit: 42 [type=int] (line 7)
+      PrintNode: print [type=unknown] (line 8)
+        VarNode: secret [type=int] (line 8)
+  PrintNode: print [type=unknown] (line 11)
+    VarNode: secret [type=<error>] (line 11)
+
+=== SYMBOL TABLE ===
++------------------+---------+--------------------+-------+---------------+
+| Name             | Type    | Scope              | Depth | Line Declared |
++------------------+---------+--------------------+-------+---------------+
+| outer            | int     | global             | 0     | 2             |
+| secret           | int     | block#1            | 1     | 6             |
++------------------+---------+--------------------+-------+---------------+
+Semantic Error (line 11): Scope violation: 'secret' used outside scope 'block#1' (declared line 6)
+
+Failed: 1 semantic error(s).

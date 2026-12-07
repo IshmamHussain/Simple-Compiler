@@ -1,0 +1,29 @@
+=== ABSTRACT SYNTAX TREE ===
+Program: Program [type=unknown] (line 1)
+  DeclNode: int count [type=int] (line 2)
+  DeclNode: bool flag [type=bool] (line 3)
+  DeclNode: float rate [type=float] (line 4)
+  AssignNode: flag = [type=unknown] (line 6)
+    BoolLit: true [type=bool] (line 6)
+  AssignNode: rate = [type=unknown] (line 7)
+    FloatLit: 2.5 [type=float] (line 7)
+  AssignNode: count = [type=unknown] (line 8)
+    VarNode: flag [type=bool] (line 8)
+  AssignNode: count = [type=unknown] (line 9)
+    VarNode: rate [type=float] (line 9)
+  AssignNode: flag = [type=unknown] (line 10)
+    IntLit: 10 [type=int] (line 10)
+
+=== SYMBOL TABLE ===
++------------------+---------+--------------------+-------+---------------+
+| Name             | Type    | Scope              | Depth | Line Declared |
++------------------+---------+--------------------+-------+---------------+
+| count            | int     | global             | 0     | 2             |
+| flag             | bool    | global             | 0     | 3             |
+| rate             | float   | global             | 0     | 4             |
++------------------+---------+--------------------+-------+---------------+
+Semantic Error (line 8): Invalid assignment: cannot assign 'bool' to 'count' (int)
+Semantic Error (line 9): Invalid assignment: cannot assign 'float' to 'count' (int)
+Semantic Error (line 10): Invalid assignment: cannot assign 'int' to 'flag' (bool)
+
+Failed: 3 semantic error(s).

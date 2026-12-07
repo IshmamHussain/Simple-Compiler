@@ -1,0 +1,46 @@
+=== ABSTRACT SYNTAX TREE ===
+Program: Program [type=unknown] (line 1)
+  DeclNode: int a [type=int] (line 2)
+  DeclNode: float f [type=float] (line 3)
+  DeclNode: bool b [type=bool] (line 4)
+  AssignNode: a = [type=unknown] (line 6)
+    IntLit: 5 [type=int] (line 6)
+  AssignNode: f = [type=unknown] (line 7)
+    FloatLit: 2.5 [type=float] (line 7)
+  AssignNode: b = [type=unknown] (line 8)
+    BoolLit: true [type=bool] (line 8)
+  AssignNode: b = [type=unknown] (line 10)
+    BinaryOp: && [type=<error>] (line 10)
+      VarNode: a [type=int] (line 10)
+      IntLit: 1 [type=int] (line 10)
+  AssignNode: b = [type=unknown] (line 11)
+    UnaryOp: ! [type=<error>] (line 11)
+      VarNode: a [type=int] (line 11)
+  AssignNode: a = [type=unknown] (line 12)
+    BinaryOp: % [type=<error>] (line 12)
+      VarNode: f [type=float] (line 12)
+      IntLit: 2 [type=int] (line 12)
+  AssignNode: b = [type=unknown] (line 13)
+    BinaryOp: < [type=<error>] (line 13)
+      VarNode: b [type=bool] (line 13)
+      BoolLit: true [type=bool] (line 13)
+  AssignNode: a = [type=unknown] (line 14)
+    BinaryOp: + [type=<error>] (line 14)
+      VarNode: b [type=bool] (line 14)
+      IntLit: 1 [type=int] (line 14)
+
+=== SYMBOL TABLE ===
++------------------+---------+--------------------+-------+---------------+
+| Name             | Type    | Scope              | Depth | Line Declared |
++------------------+---------+--------------------+-------+---------------+
+| a                | int     | global             | 0     | 2             |
+| f                | float   | global             | 0     | 3             |
+| b                | bool    | global             | 0     | 4             |
++------------------+---------+--------------------+-------+---------------+
+Semantic Error (line 10): Logical '&&' requires 'bool' operands, got 'int' and 'int'
+Semantic Error (line 11): Logical '!' requires 'bool', got 'int'
+Semantic Error (line 12): Modulo '%' requires 'int' operands, got 'float' and 'int'
+Semantic Error (line 13): Relational '<' requires numeric operands, got 'bool' and 'bool'
+Semantic Error (line 14): Arithmetic '+' invalid for 'bool' and 'int'
+
+Failed: 5 semantic error(s).

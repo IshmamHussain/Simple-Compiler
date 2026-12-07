@@ -1,0 +1,7 @@
+Lexical Error (line 3): Invalid character/token '@'
+Syntax Error (line 3): syntax error, unexpected INT_LIT
+Lexical Error (line 5): Invalid character/token '#'
+Syntax Error (line 5): syntax error, unexpected INT_LIT
+Lexical Error (line 6): Invalid character/token '$'
+
+Failed: 3 lexical error(s), 2 syntax error(s).

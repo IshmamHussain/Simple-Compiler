@@ -1,0 +1,5 @@
+Syntax Error (line 3): syntax error, unexpected ';'
+Syntax Error (line 5): syntax error, unexpected ';'
+Syntax Error (line 8): syntax error, unexpected '}'
+
+Failed: 0 lexical error(s), 3 syntax error(s).

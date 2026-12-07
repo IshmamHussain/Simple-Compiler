@@ -1,0 +1,96 @@
+=== ABSTRACT SYNTAX TREE ===
+Program: Program [type=unknown] (line 1)
+  DeclNode: int n [type=int] (line 2)
+  DeclNode: int sum [type=int] (line 3)
+  DeclNode: float ratio [type=float] (line 4)
+  DeclNode: bool active [type=bool] (line 5)
+  AssignNode: n = [type=unknown] (line 7)
+    IntLit: 5 [type=int] (line 7)
+  AssignNode: sum = [type=unknown] (line 8)
+    IntLit: 0 [type=int] (line 8)
+  AssignNode: active = [type=unknown] (line 9)
+    BoolLit: true [type=bool] (line 9)
+  WhileNode: while [type=unknown] (line 11)
+    BinaryOp: && [type=bool] (line 11)
+      BinaryOp: > [type=bool] (line 11)
+        VarNode: n [type=int] (line 11)
+        IntLit: 0 [type=int] (line 11)
+      VarNode: active [type=bool] (line 11)
+    Block: Block [type=unknown] (line 16)
+      DeclNode: int step [type=int] (line 12)
+      AssignNode: step = [type=unknown] (line 13)
+        BinaryOp: - [type=int] (line 13)
+          BinaryOp: * [type=int] (line 13)
+            VarNode: n [type=int] (line 13)
+            IntLit: 2 [type=int] (line 13)
+          IntLit: 1 [type=int] (line 13)
+      AssignNode: sum = [type=unknown] (line 14)
+        BinaryOp: + [type=int] (line 14)
+          VarNode: sum [type=int] (line 14)
+          VarNode: step [type=int] (line 14)
+      AssignNode: n = [type=unknown] (line 15)
+        BinaryOp: - [type=int] (line 15)
+          VarNode: n [type=int] (line 15)
+          IntLit: 1 [type=int] (line 15)
+  AssignNode: ratio = [type=unknown] (line 18)
+    BinaryOp: / [type=float] (line 18)
+      VarNode: sum [type=int] (line 18)
+      FloatLit: 5 [type=float] (line 18)
+  IfNode: if [type=unknown] (line 20)
+    BinaryOp: || [type=bool] (line 20)
+      BinaryOp: >= [type=bool] (line 20)
+        VarNode: ratio [type=float] (line 20)
+        FloatLit: 5 [type=float] (line 20)
+      UnaryOp: ! [type=bool] (line 20)
+        VarNode: active [type=bool] (line 20)
+    Block: Block [type=unknown] (line 23)
+      PrintNode: print [type=unknown] (line 21)
+        VarNode: sum [type=int] (line 21)
+      PrintNode: print [type=unknown] (line 22)
+        VarNode: ratio [type=float] (line 22)
+    Block: Block [type=unknown] (line 25)
+      PrintNode: print [type=unknown] (line 24)
+        VarNode: n [type=int] (line 24)
+
+=== SYMBOL TABLE ===
++------------------+---------+--------------------+-------+---------------+
+| Name             | Type    | Scope              | Depth | Line Declared |
++------------------+---------+--------------------+-------+---------------+
+| n                | int     | global             | 0     | 2             |
+| sum              | int     | global             | 0     | 3             |
+| ratio            | float   | global             | 0     | 4             |
+| active           | bool    | global             | 0     | 5             |
+| step             | int     | block#1            | 1     | 12            |
++------------------+---------+--------------------+-------+---------------+
+
+=== THREE ADDRESS CODE (TAC) ===
+  n = 5
+  sum = 0
+  active = true
+L1:
+  t1 = n > 0
+  t2 = t1 && active
+  ifFalse t2 goto L2
+  t3 = n * 2
+  t4 = t3 - 1
+  step = t4
+  t5 = sum + step
+  sum = t5
+  t6 = n - 1
+  n = t6
+  goto L1
+L2:
+  t7 = sum / 5
+  ratio = t7
+  t8 = ratio >= 5
+  t9 = !active
+  t10 = t8 || t9
+  ifFalse t10 goto L3
+  print sum
+  print ratio
+  goto L4
+L3:
+  print n
+L4:
+
+Compilation succeeded.

@@ -1,0 +1,28 @@
+=== ABSTRACT SYNTAX TREE ===
+Program: Program [type=unknown] (line 1)
+  DeclNode: bool b [type=bool] (line 2)
+    BinaryOp: + [type=float] (line 2)
+      IntLit: 5 [type=int] (line 2)
+      FloatLit: 3.2 [type=float] (line 2)
+  DeclNode: int x [type=int] (line 3)
+    FloatLit: 3.14 [type=float] (line 3)
+  IfNode: if [type=unknown] (line 5)
+    BinaryOp: + [type=int] (line 5)
+      IntLit: 5 [type=int] (line 5)
+      IntLit: 1 [type=int] (line 5)
+    Block: Block [type=unknown] (line 7)
+      PrintNode: print [type=unknown] (line 6)
+        VarNode: x [type=int] (line 6)
+
+=== SYMBOL TABLE ===
++------------------+---------+--------------------+-------+---------------+
+| Name             | Type    | Scope              | Depth | Line Declared |
++------------------+---------+--------------------+-------+---------------+
+| b                | bool    | global             | 0     | 2             |
+| x                | int     | global             | 0     | 3             |
++------------------+---------+--------------------+-------+---------------+
+Semantic Error (line 2): Type mismatch: cannot initialize 'bool b' with 'float'
+Semantic Error (line 3): Type mismatch: cannot initialize 'int x' with 'float'
+Semantic Error (line 5): Type mismatch: 'if' condition must be 'bool', got 'int'
+
+Failed: 3 semantic error(s).

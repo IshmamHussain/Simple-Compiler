@@ -1,0 +1,22 @@
+=== ABSTRACT SYNTAX TREE ===
+Program: Program [type=unknown] (line 1)
+  DeclNode: int a [type=int] (line 2)
+  AssignNode: a = [type=unknown] (line 3)
+    IntLit: 5 [type=int] (line 3)
+  AssignNode: b = [type=unknown] (line 4)
+    BinaryOp: + [type=int] (line 4)
+      VarNode: a [type=int] (line 4)
+      IntLit: 2 [type=int] (line 4)
+  PrintNode: print [type=unknown] (line 5)
+    VarNode: c [type=<error>] (line 5)
+
+=== SYMBOL TABLE ===
++------------------+---------+--------------------+-------+---------------+
+| Name             | Type    | Scope              | Depth | Line Declared |
++------------------+---------+--------------------+-------+---------------+
+| a                | int     | global             | 0     | 2             |
++------------------+---------+--------------------+-------+---------------+
+Semantic Error (line 4): Undeclared variable 'b' in assignment
+Semantic Error (line 5): Undeclared variable 'c' used before declaration
+
+Failed: 2 semantic error(s).
