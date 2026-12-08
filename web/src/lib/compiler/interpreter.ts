@@ -130,11 +130,15 @@ export function interpretAst(
             return Number(l) - Number(r);
           case "*":
             return Number(l) * Number(r);
-          case "/":
+          case "/": {
             if (Number(r) === 0) throw new Error("Runtime error: division by zero");
-            return Number.isInteger(l) && Number.isInteger(r)
-              ? Math.trunc(Number(l) / Number(r))
-              : Number(l) / Number(r);
+            const intDiv =
+              n.children[0].type !== "float" &&
+              n.children[1].type !== "float" &&
+              Number.isInteger(l) &&
+              Number.isInteger(r);
+            return intDiv ? Math.trunc(Number(l) / Number(r)) : Number(l) / Number(r);
+          }
           case "%":
             if (Number(r) === 0) throw new Error("Runtime error: modulo by zero");
             return Number(l) % Number(r);
@@ -163,12 +167,71 @@ export function interpretAst(
     if (args.length === 0) return "";
     const fmt = String(args[0]);
     let idx = 1;
-    return fmt.replace(/%[dfsc]/g, (spec) => {
-      const val = idx < args.length ? args[idx++] : "";
-      if (spec === "%d") return String(Math.trunc(Number(val)));
-      if (spec === "%f") return Number(val).toFixed(6);
-      return String(val);
-    });
+    return fmt.replace(
+      /%(%|([-+ 0]*)(\d+)?(?:\.(\d+))?(?:hh|h|ll|l|z)?([diufFeEgGxXosc]))/g,
+      (full, body, flags = "", widthStr, precStr, spec) => {
+        if (body === "%") return "%";
+        const val = idx < args.length ? args[idx++] : 0;
+        const prec = precStr !== undefined ? parseInt(precStr, 10) : undefined;
+        const width = widthStr !== undefined ? parseInt(widthStr, 10) : 0;
+        const leftAlign = flags.includes("-");
+        const zeroPad = flags.includes("0") && !leftAlign;
+
+        let out = "";
+        switch (spec) {
+          case "d":
+          case "i":
+          case "u":
+            out = String(Math.trunc(Number(val)));
+            break;
+          case "f":
+          case "F":
+            out = Number(val).toFixed(prec ?? 6);
+            break;
+          case "e":
+          case "E": {
+            const s = Number(val).toExponential(prec ?? 6);
+            out = spec === "E" ? s.toUpperCase() : s;
+            break;
+          }
+          case "g":
+          case "G": {
+            const num = Number(val);
+            const s = prec !== undefined ? num.toPrecision(Math.max(1, prec)) : String(num);
+            out = spec === "G" ? s.toUpperCase() : s;
+            break;
+          }
+          case "x":
+          case "X": {
+            const s = (Math.trunc(Number(val)) >>> 0).toString(16);
+            out = spec === "X" ? s.toUpperCase() : s;
+            break;
+          }
+          case "o":
+            out = (Math.trunc(Number(val)) >>> 0).toString(8);
+            break;
+          case "s":
+            out = prec !== undefined ? String(val).slice(0, prec) : String(val);
+            break;
+          case "c":
+            out = typeof val === "number" ? String.fromCharCode(val) : String(val).charAt(0);
+            break;
+          default:
+            return full;
+        }
+
+        if (width > out.length) {
+          const padLen = width - out.length;
+          if (zeroPad && out.startsWith("-")) {
+            out = "-" + "0".repeat(padLen) + out.slice(1);
+          } else {
+            const pad = (zeroPad ? "0" : " ").repeat(padLen);
+            out = leftAlign ? out + pad : pad + out;
+          }
+        }
+        return out;
+      }
+    );
   };
 
   const execStmt = (n: AstNode, env: Env) => {
