@@ -54,6 +54,19 @@ static DataType check_expr(SemanticAnalyzer *sa, ASTNode *n) {
             return n->type = e->type;
         }
 
+        case AST_ARRAY_ACCESS: {
+            SymbolEntry *e = symtab_lookup(sa->symtab, n->name);
+            DataType idx_t = check_expr(sa, n->c[0]);
+            if (idx_t != TYPE_ERROR && idx_t != TYPE_INT) {
+                sem_error(sa, n->line, "Array index for '%s' must be 'int', got '%s'", n->name, type_name(idx_t));
+            }
+            if (!e) {
+                report_missing_var(sa, n->name, n->line, "in array access");
+                return n->type = TYPE_ERROR;
+            }
+            return n->type = e->type;
+        }
+
         case AST_CALL: {
             SymbolEntry *fn = symtab_lookup(sa->symtab, n->name);
             int idx = 0;
@@ -259,7 +272,30 @@ static void check_stmt(SemanticAnalyzer *sa, ASTNode *n) {
             if (symtab_insert_kind(sa->symtab, n->name, SYM_ARRAY, n->type, n->line) != 0) {
                 sem_error(sa, n->line, "Redeclaration of array '%s'", n->name);
             }
+            for (ASTNode *el = n->c[0]; el; el = el->next) {
+                DataType et = check_expr(sa, el);
+                if (!can_assign(n->type, et)) {
+                    sem_error(sa, n->line, "Array '%s' initializer expects '%s', got '%s'",
+                              n->name, type_name(n->type), type_name(et));
+                }
+            }
             break;
+
+        case AST_ARRAY_ASSIGN: {
+            SymbolEntry *e = symtab_lookup(sa->symtab, n->name);
+            DataType idx_t = check_expr(sa, n->c[0]);
+            DataType rhs = check_expr(sa, n->c[1]);
+            if (idx_t != TYPE_ERROR && idx_t != TYPE_INT) {
+                sem_error(sa, n->line, "Array index for '%s' must be 'int', got '%s'", n->name, type_name(idx_t));
+            }
+            if (!e) {
+                report_missing_var(sa, n->name, n->line, "in array assignment");
+            } else if (!can_assign(e->type, rhs)) {
+                sem_error(sa, n->line, "Invalid array assignment: cannot assign '%s' to '%s' (%s)",
+                          type_name(rhs), n->name, type_name(e->type));
+            }
+            break;
+        }
 
         case AST_ASSIGN: {
             SymbolEntry *e = symtab_lookup(sa->symtab, n->name);

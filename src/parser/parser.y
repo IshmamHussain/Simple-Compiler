@@ -210,10 +210,27 @@ decl_stmt
     : type_spec ID ';'                 { $$ = ast_make_decl($1, $2, NULL, yylineno); free($2); }
     | type_spec ID '=' expr ';'        { $$ = ast_make_decl($1, $2, $4, yylineno); free($2); }
     | type_spec ID '[' INT_LIT ']' ';' { $$ = ast_new(AST_ARRAY_DECL, yylineno); $$->type = $1; $$->name = $2; $$->int_val = $4; }
+    | type_spec ID '[' INT_LIT ']' '=' '{' arg_list '}' ';'
+        {
+            $$ = ast_new(AST_ARRAY_DECL, yylineno);
+            $$->type = $1; $$->name = $2; $$->int_val = $4; $$->c[0] = $8;
+        }
+    | type_spec ID '[' ']' '=' '{' arg_list '}' ';'
+        {
+            int cnt = 0;
+            for (ASTNode *x = $7; x; x = x->next) cnt++;
+            $$ = ast_new(AST_ARRAY_DECL, yylineno);
+            $$->type = $1; $$->name = $2; $$->int_val = cnt; $$->c[0] = $7;
+        }
     ;
 
 assign_stmt
     : ID '=' expr ';'           { $$ = ast_make_assign($1, $3, yylineno); free($1); }
+    | ID '[' expr ']' '=' expr ';'
+        {
+            $$ = ast_new(AST_ARRAY_ASSIGN, yylineno);
+            $$->name = $1; $$->c[0] = $3; $$->c[1] = $6;
+        }
     | ID OP_ADD_ASSIGN expr ';' { $$ = make_compound_assign($1, "+", $3, yylineno); }
     | ID OP_SUB_ASSIGN expr ';' { $$ = make_compound_assign($1, "-", $3, yylineno); }
     | ID OP_MUL_ASSIGN expr ';' { $$ = make_compound_assign($1, "*", $3, yylineno); }
@@ -359,6 +376,8 @@ expr
         }
     | ID '(' arg_list_opt ')'
         { $$ = ast_new(AST_CALL, yylineno); $$->name = $1; $$->c[0] = $3; }
+    | ID '[' expr ']'
+        { $$ = ast_new(AST_ARRAY_ACCESS, yylineno); $$->name = $1; $$->c[0] = $3; }
     | ID
         { $$ = ast_new(AST_VAR, yylineno); $$->name = $1; }
     ;

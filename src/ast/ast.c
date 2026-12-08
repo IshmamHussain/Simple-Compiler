@@ -94,6 +94,7 @@ static void format_node(const ASTNode *n, const char **kind_out, char *label, si
         case AST_DECL:       *kind_out = "DeclNode";   snprintf(label, sz, "%s %s", type_name(n->type), n->name); break;
         case AST_ARRAY_DECL: *kind_out = "ArrayDecl";  snprintf(label, sz, "%s %s[%d]", type_name(n->type), n->name, n->int_val); break;
         case AST_ASSIGN:     *kind_out = "AssignNode"; snprintf(label, sz, "%s =", n->name); break;
+        case AST_ARRAY_ASSIGN:*kind_out = "ArrayAssign";snprintf(label, sz, "%s[] =", n->name); break;
         case AST_INC_DEC:    *kind_out = "IncDecNode"; snprintf(label, sz, "%s%s", n->name, n->int_val ? "++" : "--"); break;
         case AST_IF:         *kind_out = "IfNode";     snprintf(label, sz, "if"); break;
         case AST_WHILE:      *kind_out = "WhileNode";  snprintf(label, sz, "while"); break;
@@ -111,8 +112,9 @@ static void format_node(const ASTNode *n, const char **kind_out, char *label, si
         case AST_FLOAT:      *kind_out = "FloatLit";   snprintf(label, sz, "%g", n->float_val); break;
         case AST_BOOL:       *kind_out = "BoolLit";    snprintf(label, sz, "%s", n->int_val ? "true" : "false"); break;
         case AST_CHAR:       *kind_out = "CharLit";    snprintf(label, sz, "'%c'", n->int_val); break;
-        case AST_STRING:     *kind_out = "StringLit";  snprintf(label, sz, "\"%.120s\"", n->name ? n->name : ""); break;
-        case AST_VAR:        *kind_out = "VarNode";    snprintf(label, sz, "%s", n->name); break;
+        case AST_STRING:       *kind_out = "StringLit";   snprintf(label, sz, "\"%.120s\"", n->name ? n->name : ""); break;
+        case AST_ARRAY_ACCESS: *kind_out = "ArrayAccess"; snprintf(label, sz, "%s[]", n->name); break;
+        case AST_VAR:          *kind_out = "VarNode";     snprintf(label, sz, "%s", n->name); break;
     }
 }
 

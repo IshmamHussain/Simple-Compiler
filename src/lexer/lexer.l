@@ -121,6 +121,7 @@ CHR_LIT     \'([^\\\'\r\n]|\\.)\'
 "char"                  { EMIT(KW_CHAR, "KW_CHAR"); }
 "void"                  { EMIT(KW_VOID, "KW_VOID"); }
 "String"                { EMIT(KW_STRING, "KW_STRING"); }
+"string"                { EMIT(KW_STRING, "KW_STRING"); }
 "Scanner"               { EMIT(KW_SCANNER, "KW_SCANNER"); }
 "new"                   { EMIT(KW_NEW, "KW_NEW"); }
 

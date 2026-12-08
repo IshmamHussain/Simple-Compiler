@@ -1,0 +1,9 @@
+.git
+build
+*.exe
+*.o
+*.pdf
+.vscode
+web/node_modules
+web/.next
+web/out

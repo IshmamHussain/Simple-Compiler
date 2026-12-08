@@ -15,6 +15,7 @@ const KEYWORDS: Record<string, string> = {
   char: "KW_CHAR",
   void: "KW_VOID",
   String: "KW_STRING",
+  string: "KW_STRING",
   Scanner: "KW_SCANNER",
   new: "KW_NEW",
   if: "KW_IF",

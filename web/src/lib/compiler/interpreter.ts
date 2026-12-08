@@ -1,7 +1,7 @@
 import { ExecutionResult, SourceLanguage } from "@/lib/types";
 import { AstNode } from "./parser";
 
-type RuntimeVal = number | boolean | string;
+type RuntimeVal = number | boolean | string | RuntimeVal[];
 
 class ReturnSignal {
   constructor(public value: RuntimeVal | undefined) {}
@@ -96,6 +96,15 @@ export function interpretAst(
         return n.strVal ?? "";
       case "VarNode":
         return env.get(n.name ?? "");
+      case "ArrayAccess": {
+        const arr = env.get(n.name ?? "");
+        const idx = Math.trunc(Number(evalExpr(n.children[0], env)));
+        if (!Array.isArray(arr)) return 0;
+        if (idx < 0 || idx >= arr.length) {
+          throw new Error(`Runtime error: array index ${idx} out of bounds for '${n.name}'`);
+        }
+        return arr[idx];
+      }
       case "NewObj":
         return n.name ?? "Object";
       case "MethodCall": {
@@ -247,9 +256,31 @@ export function interpretAst(
         env.define(n.name ?? "", val);
         break;
       }
+      case "ArrayDecl": {
+        const size = n.arraySize ?? n.children.length;
+        const arr: RuntimeVal[] = new Array(size).fill(defaultForType(n.type));
+        n.children.forEach((el, idx) => {
+          if (idx < arr.length) arr[idx] = evalExpr(el, env);
+        });
+        env.define(n.name ?? "", arr);
+        break;
+      }
       case "AssignNode":
         env.set(n.name ?? "", evalExpr(n.children[0], env));
         break;
+      case "ArrayAssign": {
+        const arr = env.get(n.name ?? "");
+        const idx = Math.trunc(Number(evalExpr(n.children[0], env)));
+        const val = evalExpr(n.children[1], env);
+        if (!Array.isArray(arr)) {
+          throw new Error(`Runtime error: '${n.name}' is not an array`);
+        }
+        if (idx < 0 || idx >= arr.length) {
+          throw new Error(`Runtime error: array index ${idx} out of bounds for '${n.name}'`);
+        }
+        arr[idx] = val;
+        break;
+      }
       case "IncDecNode": {
         const cur = Number(env.get(n.name ?? ""));
         env.set(n.name ?? "", cur + (n.isInc ? 1 : -1));
@@ -280,13 +311,27 @@ export function interpretAst(
       case "ReturnNode":
         throw new ReturnSignal(n.children[0] ? evalExpr(n.children[0], env) : undefined);
       case "PrintNode": {
+        const formatVal = (node: AstNode, val: RuntimeVal): string => {
+          if (
+            language === "java" &&
+            node.type === "float" &&
+            typeof val === "number" &&
+            Number.isFinite(val) &&
+            Number.isInteger(val)
+          ) {
+            return val.toFixed(1);
+          }
+          return String(val);
+        };
         const vals = n.children.map((c) => evalExpr(c, env));
         if (n.printStyle === "printf") {
           stdout += formatPrintf(vals);
         } else if (n.printStyle === "cout") {
-          stdout += vals.map(String).join("");
+          stdout += n.children.map((c, i) => formatVal(c, vals[i])).join("");
         } else {
-          stdout += vals.map(String).join(" ") + (n.printNewline ? "\n" : "");
+          stdout +=
+            n.children.map((c, i) => formatVal(c, vals[i])).join(" ") +
+            (n.printNewline ? "\n" : "");
         }
         break;
       }

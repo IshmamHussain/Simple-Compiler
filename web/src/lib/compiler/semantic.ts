@@ -108,6 +108,20 @@ export function runSemanticAnalysis(root: AstNode): {
         return (n.type = found.type);
       }
 
+      case "ArrayAccess": {
+        const name = n.name ?? "";
+        const idxT = checkExpr(n.children[0]);
+        if (idxT !== "<error>" && idxT !== "int") {
+          errors.push({ line: n.line, message: `Array index for '${name}' must be 'int', got '${idxT}'` });
+        }
+        const found = lookup(name);
+        if (!found) {
+          reportMissing(name, n.line, "in array access");
+          return (n.type = "<error>");
+        }
+        return (n.type = found.type);
+      }
+
       case "CallNode": {
         const fnName = n.name ?? "";
         const fn = lookup(fnName);
@@ -310,7 +324,31 @@ export function runSemanticAnalysis(root: AstNode): {
         if (!insert({ name: n.name ?? "", kind: "array", type: n.type, line: n.line })) {
           errors.push({ line: n.line, message: `Redeclaration of array '${n.name}'` });
         }
+        for (const el of n.children) {
+          const et = checkExpr(el);
+          if (!canAssign(n.type, et)) {
+            errors.push({ line: n.line, message: `Array '${n.name}' initializer expects '${n.type}', got '${et}'` });
+          }
+        }
         break;
+
+      case "ArrayAssign": {
+        const target = lookup(n.name ?? "");
+        const idxT = checkExpr(n.children[0]);
+        const rhs = checkExpr(n.children[1]);
+        if (idxT !== "<error>" && idxT !== "int") {
+          errors.push({ line: n.line, message: `Array index for '${n.name}' must be 'int', got '${idxT}'` });
+        }
+        if (!target) {
+          reportMissing(n.name ?? "", n.line, "in array assignment");
+        } else if (!canAssign(target.type, rhs)) {
+          errors.push({
+            line: n.line,
+            message: `Invalid array assignment: cannot assign '${rhs}' to '${n.name}' (${target.type})`,
+          });
+        }
+        break;
+      }
 
       case "AssignNode": {
         const target = lookup(n.name ?? "");

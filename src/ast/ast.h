@@ -15,6 +15,7 @@ typedef enum {
     AST_DECL,
     AST_ARRAY_DECL,
     AST_ASSIGN,
+    AST_ARRAY_ASSIGN,
     AST_INC_DEC,
     AST_IF,
     AST_WHILE,
@@ -33,6 +34,7 @@ typedef enum {
     AST_BOOL,
     AST_CHAR,
     AST_STRING,
+    AST_ARRAY_ACCESS,
     AST_VAR
 } ASTKind;
 

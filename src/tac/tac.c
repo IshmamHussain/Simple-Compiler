@@ -55,6 +55,15 @@ static char *gen_expr(TACList *list, const ASTNode *n) {
         case AST_CHAR:  snprintf(buf, sizeof(buf), "'%c'", n->int_val); return mc_strdup(buf);
         case AST_VAR:   return mc_strdup(n->name);
 
+        case AST_ARRAY_ACCESS: {
+            char *idx = gen_expr(list, n->c[0]);
+            snprintf(buf, sizeof(buf), "%s[%s]", n->name, idx);
+            char *t = new_temp(list);
+            emit(list, TAC_ASSIGN, t, buf, NULL, NULL);
+            free(idx);
+            return t;
+        }
+
         case AST_STRING: {
             size_t len = strlen(n->name ? n->name : "") + 3;
             char *s = (char *)malloc(len);
@@ -125,6 +134,17 @@ static void gen_stmt(TACList *list, const ASTNode *n) {
         case AST_ASSIGN: {
             char *v = gen_expr(list, n->c[0]);
             emit(list, TAC_ASSIGN, n->name, v, NULL, NULL);
+            free(v);
+            break;
+        }
+
+        case AST_ARRAY_ASSIGN: {
+            char *idx = gen_expr(list, n->c[0]);
+            char *v = gen_expr(list, n->c[1]);
+            char lhs[128];
+            snprintf(lhs, sizeof(lhs), "%s[%s]", n->name, idx);
+            emit(list, TAC_ASSIGN, lhs, v, NULL, NULL);
+            free(idx);
             free(v);
             break;
         }

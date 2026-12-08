@@ -48,6 +48,12 @@ export function generateTac(root: AstNode): {
         return n.label.startsWith('"') ? n.label : `"${n.strVal ?? ""}"`;
       case "VarNode":
         return n.name ?? n.label;
+      case "ArrayAccess": {
+        const idx = genExpr(n.children[0]);
+        const t = newTemp();
+        instrs.push({ kind: "assign", res: t, arg1: `${n.name}[${idx}]` });
+        return t;
+      }
       case "CallNode":
       case "MethodCall": {
         const argVals = n.children.map(genExpr);
@@ -106,6 +112,12 @@ export function generateTac(root: AstNode): {
       case "AssignNode":
         instrs.push({ kind: "assign", res: n.name ?? "", arg1: genExpr(n.children[0]) });
         break;
+      case "ArrayAssign": {
+        const idx = genExpr(n.children[0]);
+        const val = genExpr(n.children[1]);
+        instrs.push({ kind: "assign", res: `${n.name}[${idx}]`, arg1: val });
+        break;
+      }
       case "IncDecNode": {
         const t = newTemp();
         instrs.push({

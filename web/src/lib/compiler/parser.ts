@@ -356,14 +356,32 @@ export function parseTokens(rawTokens: TokenItem[]): {
 
     if (withSemi && peek()?.type === "DELIM_LBRACKET") {
       pos++;
-      const szTok = expect("INT_LIT", "array size");
+      let sz = 0;
+      if (peek()?.type === "INT_LIT") {
+        sz = parseInt(peek()!.lexeme, 10);
+        pos++;
+      }
       expect("DELIM_RBRACKET", "]");
+      let initElems: AstNode[] = [];
+      if (peek()?.type === "OP_ASSIGN") {
+        pos++;
+        expect("DELIM_LBRACE", "{");
+        if (peek()?.type !== "DELIM_RBRACE") {
+          while (!atEnd()) {
+            initElems.push(parseExpr());
+            if (peek()?.type === "DELIM_COMMA") pos++;
+            else break;
+          }
+        }
+        expect("DELIM_RBRACE", "}");
+        if (sz === 0) sz = initElems.length;
+      }
       expect("DELIM_SEMI", ";");
-      const sz = szTok ? parseInt(szTok.lexeme, 10) : 0;
       return makeNode("ArrayDecl", `${dt} ${name}[${sz}]`, tt.line, {
         name,
         type: dt,
         arraySize: sz,
+        children: initElems,
       });
     }
 
@@ -386,6 +404,20 @@ export function parseTokens(rawTokens: TokenItem[]): {
     const id = peek()!;
     const name = id.lexeme;
     pos++;
+
+    if (peek()?.type === "DELIM_LBRACKET") {
+      pos++;
+      const idxExpr = parseExpr();
+      expect("DELIM_RBRACKET", "]");
+      expect("OP_ASSIGN", "=");
+      const valExpr = parseExpr();
+      if (withSemi && !expect("DELIM_SEMI", ";")) syncToStmtEnd();
+      return makeNode("ArrayAssign", `${name}[] =`, id.line, {
+        name,
+        children: [idxExpr, valExpr],
+      });
+    }
+
     const op = peek();
 
     if (op?.type === "OP_INC" || op?.type === "OP_DEC") {
@@ -749,6 +781,12 @@ export function parseTokens(rawTokens: TokenItem[]): {
         const args = parseArgList();
         expect("DELIM_RPAREN", ")");
         return makeNode("CallNode", `${t.lexeme}()`, t.line, { name: t.lexeme, children: args });
+      }
+      if (peek()?.type === "DELIM_LBRACKET") {
+        pos++;
+        const idxExpr = parseExpr();
+        expect("DELIM_RBRACKET", "]");
+        return makeNode("ArrayAccess", `${t.lexeme}[]`, t.line, { name: t.lexeme, children: [idxExpr] });
       }
       return makeNode("VarNode", t.lexeme, t.line, { name: t.lexeme });
     }
