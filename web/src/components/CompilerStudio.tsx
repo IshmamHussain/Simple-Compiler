@@ -12,7 +12,6 @@ const LANGUAGES: SourceLanguage[] = ["c", "cpp", "java"];
 
 export function CompilerStudio() {
   const [language, setLanguage] = useState<SourceLanguage>("c");
-  const [presetId, setPresetId] = useState<string>("c-valid");
   const [code, setCode] = useState<string>(CODE_PRESETS[0].code);
   const [stdinText, setStdinText] = useState<string>(CODE_PRESETS[0].stdin ?? "");
   const [activePhase, setActivePhase] = useState<PhaseId>("lexical");
@@ -67,22 +66,10 @@ export function CompilerStudio() {
     );
     if (preset) {
       const nextStdin = preset.stdin ?? "";
-      setPresetId(preset.id);
       setCode(preset.code);
       setStdinText(nextStdin);
       runCompile(preset.code, lang, nextStdin);
     }
-  };
-
-  const handlePresetChange = (id: string) => {
-    const preset = CODE_PRESETS.find((p) => p.id === id);
-    if (!preset) return;
-    const nextStdin = preset.stdin ?? "";
-    setPresetId(preset.id);
-    setLanguage(preset.language);
-    setCode(preset.code);
-    setStdinText(nextStdin);
-    runCompile(preset.code, preset.language, nextStdin);
   };
 
   const errorLines: number[] = result
@@ -147,19 +134,6 @@ export function CompilerStudio() {
         </div>
 
         <div className="flex items-center gap-2">
-          <select
-            aria-label="Sample program"
-            value={presetId}
-            onChange={(e) => handlePresetChange(e.target.value)}
-            className="px-3 py-1.5 rounded-lg text-xs bg-[#0a0d12] border border-[#1e2532] text-[#e2e8f0] focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
-          >
-            {CODE_PRESETS.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-
           <button
             type="button"
             disabled={loading}
