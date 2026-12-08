@@ -1,7 +1,7 @@
 ifeq ($(origin CC),default)
     CC := gcc
 endif
-CFLAGS  ?= -Wall -Wextra -std=c11 -g -Isrc -Isrc/ast -Isrc/symbol_table -Isrc/semantic -Isrc/tac -Isrc/optimizer -Isrc/codegen -Ibuild
+CFLAGS  ?= -Wall -Wextra -std=c11 -D_POSIX_C_SOURCE=200809L -g -Isrc -Isrc/ast -Isrc/symbol_table -Isrc/semantic -Isrc/tac -Isrc/optimizer -Isrc/codegen -Ibuild
 
 ifeq ($(OS),Windows_NT)
     FLEX   ?= win_flex
