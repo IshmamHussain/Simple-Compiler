@@ -69,10 +69,10 @@ function CopyAction({ text }: { text: string }) {
 }
 
 function tokenTypeColor(type: string): string {
-  if (type.startsWith("KW_")) return "text-sky-300";
-  if (type === "ID") return "text-emerald-300";
+  if (type.startsWith("KW_") || type === "KEYWORD" || type === "TYPE") return "text-sky-300";
+  if (type === "ID" || type === "IDENTIFIER") return "text-emerald-300";
   if (type.endsWith("_LIT")) return "text-amber-300";
-  if (type.startsWith("OP_")) return "text-violet-300";
+  if (type.startsWith("OP_") || type === "OPERATOR") return "text-violet-300";
   if (type === "PREPROC") return "text-pink-300";
   return "text-[#94a3b8]";
 }

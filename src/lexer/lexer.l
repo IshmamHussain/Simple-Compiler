@@ -1,4 +1,8 @@
 %{
+/*
+ * Phase 1: Lexical Analyzer (Flex)
+ * Scans C / C++ / Java / MiniC source code into tokens for Bison (parser.y).
+ */
 #include "../common.h"
 #include "../ast/ast.h"
 #include "parser.tab.h"
@@ -51,12 +55,12 @@ static char *unquote_string(const char *raw) {
         if (raw[i] == '\\' && i + 2 < len) {
             i++;
             switch (raw[i]) {
-                case 'n': buf[j++] = '\n'; break;
-                case 't': buf[j++] = '\t'; break;
-                case 'r': buf[j++] = '\r'; break;
+                case 'n':  buf[j++] = '\n'; break;
+                case 't':  buf[j++] = '\t'; break;
+                case 'r':  buf[j++] = '\r'; break;
                 case '\\': buf[j++] = '\\'; break;
-                case '"': buf[j++] = '"'; break;
-                default: buf[j++] = raw[i]; break;
+                case '"':  buf[j++] = '"';  break;
+                default:   buf[j++] = raw[i]; break;
             }
         } else {
             buf[j++] = raw[i];
@@ -82,8 +86,6 @@ static int decode_char_lit(const char *raw) {
     }
     return (unsigned char)raw[1];
 }
-
-#define EMIT(tok, name) do { record_token((name), yytext, yylineno); return (tok); } while (0)
 %}
 
 %option yylineno
@@ -103,13 +105,13 @@ CHR_LIT     \'([^\\\'\r\n]|\\.)\'
 
 %%
 
-[ \t\r\n]+              { /* Discard whitespace */ }
-"//".*                  { /* Discard single-line comment */ }
+[ \t\r\n]+              { /* skip whitespace */ }
+"//".*                  { /* skip single-line comment */ }
 
 "/*"                    { comment_start_line = yylineno; BEGIN(COMMENT); }
 <COMMENT>"*/"           { BEGIN(INITIAL); }
-<COMMENT>\n             { /* Tracked by yylineno */ }
-<COMMENT>.              { /* Consume comment content */ }
+<COMMENT>\n             { /* line tracked by yylineno */ }
+<COMMENT>.              { /* skip comment text */ }
 <COMMENT><<EOF>>        {
                             char msg[128];
                             snprintf(msg, sizeof(msg), "Unterminated block comment");
@@ -126,91 +128,73 @@ CHR_LIT     \'([^\\\'\r\n]|\\.)\'
                             record_token("PREPROC", yytext, yylineno);
                         }
 
-"System.out.println"    { EMIT(KW_SYS_PRINTLN, "KW_SYS_PRINTLN"); }
-"System.out.print"      { EMIT(KW_SYS_PRINT, "KW_SYS_PRINT"); }
-"System.in"             { yylval.str_val = mc_strdup("System.in"); EMIT(ID, "ID"); }
+"System.out.println"    { record_token("KEYWORD", yytext, yylineno); return SYS_PRINTLN; }
+"System.out.print"      { record_token("KEYWORD", yytext, yylineno); return SYS_PRINT; }
+"System.in"             { yylval.str_val = mc_strdup("System.in"); record_token("ID", yytext, yylineno); return ID; }
 
-"int"                   { EMIT(KW_INT, "KW_INT"); }
-"float"                 { EMIT(KW_FLOAT, "KW_FLOAT"); }
-"double"                { EMIT(KW_DOUBLE, "KW_DOUBLE"); }
-"bool"                  { EMIT(KW_BOOL, "KW_BOOL"); }
-"boolean"               { EMIT(KW_BOOL, "KW_BOOLEAN"); }
-"char"                  { EMIT(KW_CHAR, "KW_CHAR"); }
-"void"                  { EMIT(KW_VOID, "KW_VOID"); }
-"String"                { EMIT(KW_STRING, "KW_STRING"); }
-"string"                { EMIT(KW_STRING, "KW_STRING"); }
-"Scanner"               { EMIT(KW_SCANNER, "KW_SCANNER"); }
-"new"                   { EMIT(KW_NEW, "KW_NEW"); }
+"int"                   { record_token("TYPE", yytext, yylineno); return INT; }
+"float"                 { record_token("TYPE", yytext, yylineno); return FLOAT; }
+"double"                { record_token("TYPE", yytext, yylineno); return DOUBLE; }
+"bool"                  { record_token("TYPE", yytext, yylineno); return BOOL; }
+"boolean"               { record_token("TYPE", yytext, yylineno); return BOOL; }
+"char"                  { record_token("TYPE", yytext, yylineno); return CHAR; }
+"void"                  { record_token("TYPE", yytext, yylineno); return VOID; }
+"String"                { record_token("TYPE", yytext, yylineno); return STRING; }
+"string"                { record_token("TYPE", yytext, yylineno); return STRING; }
+"Scanner"               { record_token("TYPE", yytext, yylineno); return SCANNER; }
+"new"                   { record_token("KEYWORD", yytext, yylineno); return NEW; }
 
-"if"                    { EMIT(KW_IF, "KW_IF"); }
-"else"                  { EMIT(KW_ELSE, "KW_ELSE"); }
-"while"                 { EMIT(KW_WHILE, "KW_WHILE"); }
-"for"                   { EMIT(KW_FOR, "KW_FOR"); }
-"return"                { EMIT(KW_RETURN, "KW_RETURN"); }
-"print"                 { EMIT(KW_PRINT, "KW_PRINT"); }
-"printf"                { EMIT(KW_PRINTF, "KW_PRINTF"); }
-"scanf"                 { EMIT(KW_SCANF, "KW_SCANF"); }
-"cout"                  { EMIT(KW_COUT, "KW_COUT"); }
-"cin"                   { EMIT(KW_CIN, "KW_CIN"); }
-"endl"                  { EMIT(KW_ENDL, "KW_ENDL"); }
-"std"                   { EMIT(KW_STD, "KW_STD"); }
-"using"                 { EMIT(KW_USING, "KW_USING"); }
-"namespace"             { EMIT(KW_NAMESPACE, "KW_NAMESPACE"); }
-"import"                { EMIT(KW_IMPORT, "KW_IMPORT"); }
-"package"               { EMIT(KW_PACKAGE, "KW_PACKAGE"); }
-"class"                 { EMIT(KW_CLASS, "KW_CLASS"); }
-"public"                { EMIT(KW_PUBLIC, "KW_PUBLIC"); }
-"private"               { EMIT(KW_PRIVATE, "KW_PRIVATE"); }
-"protected"             { EMIT(KW_PROTECTED, "KW_PROTECTED"); }
-"static"                { EMIT(KW_STATIC, "KW_STATIC"); }
-"final"                 { EMIT(KW_FINAL, "KW_FINAL"); }
-"const"                 { EMIT(KW_CONST, "KW_CONST"); }
+"if"                    { record_token("KEYWORD", yytext, yylineno); return IF; }
+"else"                  { record_token("KEYWORD", yytext, yylineno); return ELSE; }
+"while"                 { record_token("KEYWORD", yytext, yylineno); return WHILE; }
+"for"                   { record_token("KEYWORD", yytext, yylineno); return FOR; }
+"return"                { record_token("KEYWORD", yytext, yylineno); return RETURN; }
+"print"                 { record_token("KEYWORD", yytext, yylineno); return PRINT; }
+"printf"                { record_token("KEYWORD", yytext, yylineno); return PRINTF; }
+"scanf"                 { record_token("KEYWORD", yytext, yylineno); return SCANF; }
+"cout"                  { record_token("KEYWORD", yytext, yylineno); return COUT; }
+"cin"                   { record_token("KEYWORD", yytext, yylineno); return CIN; }
+"endl"                  { record_token("KEYWORD", yytext, yylineno); return ENDL; }
+"std"                   { record_token("KEYWORD", yytext, yylineno); return STD; }
+"using"                 { record_token("KEYWORD", yytext, yylineno); return USING; }
+"namespace"             { record_token("KEYWORD", yytext, yylineno); return NAMESPACE; }
+"import"                { record_token("KEYWORD", yytext, yylineno); return IMPORT; }
+"package"               { record_token("KEYWORD", yytext, yylineno); return PACKAGE; }
+"class"                 { record_token("KEYWORD", yytext, yylineno); return CLASS; }
+"public"                { record_token("KEYWORD", yytext, yylineno); return PUBLIC; }
+"private"               { record_token("KEYWORD", yytext, yylineno); return PRIVATE; }
+"protected"             { record_token("KEYWORD", yytext, yylineno); return PROTECTED; }
+"static"                { record_token("KEYWORD", yytext, yylineno); return STATIC; }
+"final"                 { record_token("KEYWORD", yytext, yylineno); return FINAL; }
+"const"                 { record_token("KEYWORD", yytext, yylineno); return CONST; }
 
-"true"                  { yylval.int_val = 1; EMIT(BOOL_LIT, "BOOL_LIT"); }
-"false"                 { yylval.int_val = 0; EMIT(BOOL_LIT, "BOOL_LIT"); }
+"true"                  { yylval.int_val = 1; record_token("BOOL_LIT", yytext, yylineno); return BOOL_LIT; }
+"false"                 { yylval.int_val = 0; record_token("BOOL_LIT", yytext, yylineno); return BOOL_LIT; }
 
-"::"                    { EMIT(OP_SCOPE, "OP_SCOPE"); }
-"<<"                    { EMIT(OP_SHL, "OP_SHL"); }
-">>"                    { EMIT(OP_SHR, "OP_SHR"); }
-"++"                    { EMIT(OP_INC, "OP_INC"); }
-"--"                    { EMIT(OP_DEC, "OP_DEC"); }
-"+="                    { EMIT(OP_ADD_ASSIGN, "OP_ADD_ASSIGN"); }
-"-="                    { EMIT(OP_SUB_ASSIGN, "OP_SUB_ASSIGN"); }
-"*="                    { EMIT(OP_MUL_ASSIGN, "OP_MUL_ASSIGN"); }
-"/="                    { EMIT(OP_DIV_ASSIGN, "OP_DIV_ASSIGN"); }
-"&&"                    { EMIT(OP_AND_TOK, "OP_AND"); }
-"||"                    { EMIT(OP_OR_TOK, "OP_OR"); }
-"<="                    { EMIT(OP_LE_TOK, "OP_LE"); }
-">="                    { EMIT(OP_GE_TOK, "OP_GE"); }
-"=="                    { EMIT(OP_EQ_TOK, "OP_EQ"); }
-"!="                    { EMIT(OP_NE_TOK, "OP_NE"); }
+"::"                    { record_token("OPERATOR", yytext, yylineno); return SCOPE; }
+"<<"                    { record_token("OPERATOR", yytext, yylineno); return LSHIFT; }
+">>"                    { record_token("OPERATOR", yytext, yylineno); return RSHIFT; }
+"++"                    { record_token("OPERATOR", yytext, yylineno); return INC; }
+"--"                    { record_token("OPERATOR", yytext, yylineno); return DEC; }
+"+="                    { record_token("OPERATOR", yytext, yylineno); return PLUS_ASSIGN; }
+"-="                    { record_token("OPERATOR", yytext, yylineno); return MINUS_ASSIGN; }
+"*="                    { record_token("OPERATOR", yytext, yylineno); return MUL_ASSIGN; }
+"/="                    { record_token("OPERATOR", yytext, yylineno); return DIV_ASSIGN; }
+"&&"                    { record_token("OPERATOR", yytext, yylineno); return AND; }
+"||"                    { record_token("OPERATOR", yytext, yylineno); return OR; }
+"<="                    { record_token("OPERATOR", yytext, yylineno); return LTE; }
+">="                    { record_token("OPERATOR", yytext, yylineno); return GTE; }
+"=="                    { record_token("OPERATOR", yytext, yylineno); return EQ; }
+"!="                    { record_token("OPERATOR", yytext, yylineno); return NEQ; }
 
-"+"                     { EMIT('+', "OP_ADD"); }
-"-"                     { EMIT('-', "OP_SUB"); }
-"*"                     { EMIT('*', "OP_MUL"); }
-"/"                     { EMIT('/', "OP_DIV"); }
-"%"                     { EMIT('%', "OP_MOD"); }
-"<"                     { EMIT('<', "OP_LT"); }
-">"                     { EMIT('>', "OP_GT"); }
-"!"                     { EMIT('!', "OP_NOT"); }
-"&"                     { EMIT('&', "OP_ADDR"); }
-"="                     { EMIT('=', "OP_ASSIGN"); }
-","                     { EMIT(',', "DELIM_COMMA"); }
-"."                     { EMIT('.', "DELIM_DOT"); }
+[-+*/%=<>!&]            { record_token("OPERATOR", yytext, yylineno); return yytext[0]; }
+[(){}\[\];,.]           { record_token("PUNCTUATION", yytext, yylineno); return yytext[0]; }
 
-"{"                     { EMIT('{', "DELIM_LBRACE"); }
-"}"                     { EMIT('}', "DELIM_RBRACE"); }
-"("                     { EMIT('(', "DELIM_LPAREN"); }
-")"                     { EMIT(')', "DELIM_RPAREN"); }
-"["                     { EMIT('[', "DELIM_LBRACKET"); }
-"]"                     { EMIT(']', "DELIM_RBRACKET"); }
-";"                     { EMIT(';', "DELIM_SEMI"); }
-
-{STR_LIT}               { yylval.str_val = unquote_string(yytext); EMIT(STRING_LIT, "STRING_LIT"); }
-{CHR_LIT}               { yylval.int_val = decode_char_lit(yytext); EMIT(CHAR_LIT, "CHAR_LIT"); }
-{FLOAT_LIT}             { yylval.float_val = strtod(yytext, NULL); EMIT(FLOAT_LIT, "FLOAT_LIT"); }
-{INT_LIT}               { yylval.int_val = atoi(yytext); EMIT(INT_LIT, "INT_LIT"); }
-{ID}                    { yylval.str_val = mc_strdup(yytext); EMIT(ID, "ID"); }
+{STR_LIT}               { yylval.str_val = unquote_string(yytext); record_token("STRING_LIT", yytext, yylineno); return STRING_LIT; }
+{CHR_LIT}               { yylval.int_val = decode_char_lit(yytext); record_token("CHAR_LIT", yytext, yylineno); return CHAR_LIT; }
+{FLOAT_LIT}             { yylval.float_val = strtod(yytext, NULL); record_token("FLOAT_LIT", yytext, yylineno); return FLOAT_LIT; }
+{INT_LIT}               { yylval.int_val = atoi(yytext); record_token("INT_LIT", yytext, yylineno); return INT_LIT; }
+{ID}                    { yylval.str_val = mc_strdup(yytext); record_token("ID", yytext, yylineno); return ID; }
 
 .                       {
                             char msg[128];
