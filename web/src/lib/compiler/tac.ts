@@ -44,8 +44,13 @@ export function generateTac(root: AstNode): {
         return String(n.floatVal ?? 0);
       case "BoolLit":
         return n.intVal ? "true" : "false";
-      case "CharLit":
-        return `'${String.fromCharCode(n.intVal ?? 0)}'`;
+      case "CharLit": {
+        const code = n.intVal ?? 0;
+        if (code >= 32 && code <= 126 && code !== 39 && code !== 92) {
+          return `'${String.fromCharCode(code)}'`;
+        }
+        return String(code);
+      }
       case "StringLit":
         return n.label.startsWith('"') ? n.label : `"${n.strVal ?? ""}"`;
       case "VarNode":
@@ -81,6 +86,34 @@ export function generateTac(root: AstNode): {
         return t;
       }
       case "BinaryOp": {
+        if (n.op === "&&") {
+          const t = newTemp();
+          const lFalse = newLabel();
+          const lEnd = newLabel();
+          const l = genExpr(n.children[0]);
+          instrs.push({ kind: "ifFalse", res: lFalse, arg1: l });
+          const r = genExpr(n.children[1]);
+          instrs.push({ kind: "assign", res: t, arg1: r });
+          instrs.push({ kind: "goto", res: lEnd });
+          instrs.push({ kind: "label", res: lFalse });
+          instrs.push({ kind: "assign", res: t, arg1: "false" });
+          instrs.push({ kind: "label", res: lEnd });
+          return t;
+        }
+        if (n.op === "||") {
+          const t = newTemp();
+          const lRhs = newLabel();
+          const lEnd = newLabel();
+          const l = genExpr(n.children[0]);
+          instrs.push({ kind: "ifFalse", res: lRhs, arg1: l });
+          instrs.push({ kind: "assign", res: t, arg1: "true" });
+          instrs.push({ kind: "goto", res: lEnd });
+          instrs.push({ kind: "label", res: lRhs });
+          const r = genExpr(n.children[1]);
+          instrs.push({ kind: "assign", res: t, arg1: r });
+          instrs.push({ kind: "label", res: lEnd });
+          return t;
+        }
         const l = genExpr(n.children[0]);
         const r = genExpr(n.children[1]);
         const t = newTemp();
@@ -141,7 +174,13 @@ export function generateTac(root: AstNode): {
         break;
       }
       case "PrintNode":
-        n.children.forEach((e) => instrs.push({ kind: "print", type: e.type, arg1: genExpr(e) }));
+        if (n.printStyle === "printf") {
+          const argVals = n.children.map(genExpr);
+          for (const a of argVals) instrs.push({ kind: "param", arg1: a });
+          instrs.push({ kind: "call", arg1: "printf", arg2: String(argVals.length) });
+        } else {
+          n.children.forEach((e) => instrs.push({ kind: "print", type: e.type, arg1: genExpr(e) }));
+        }
         break;
       case "InputNode":
         n.children.forEach((t) => {

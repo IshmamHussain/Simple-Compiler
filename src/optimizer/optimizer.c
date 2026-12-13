@@ -31,6 +31,28 @@ static int is_int(const char *s, long *v) {
     return 0;
 }
 
+static int is_num_lit(const char *s, double *v) {
+    if (!s || !*s) return 0;
+    if (!isdigit((unsigned char)s[0]) && !(s[0] == '-' && (isdigit((unsigned char)s[1]) || s[1] == '.')) && s[0] != '.') {
+        return 0;
+    }
+    char *end = NULL;
+    double n = strtod(s, &end);
+    if (end && *end == '\0') { if (v) *v = n; return 1; }
+    return 0;
+}
+
+static int operand_uses_name(const char *op, const char *name) {
+    if (!op || !name) return 0;
+    if (strcmp(op, name) == 0) return 1;
+    const char *lb = strchr(op, '[');
+    const char *rb = lb ? strrchr(op, ']') : NULL;
+    if (lb && rb && rb > lb + 1) {
+        size_t len = (size_t)(rb - lb - 1);
+        if (strlen(name) == len && strncmp(lb + 1, name, len) == 0) return 1;
+    }
+    return 0;
+}
 static int is_temp(const char *s) {
     if (!s || s[0] != 't' || !isdigit((unsigned char)s[1])) return 0;
     for (int i = 1; s[i]; i++) if (!isdigit((unsigned char)s[i])) return 0;
@@ -61,8 +83,33 @@ static int fold_constants(TACList *tac, OptimizationResult *res) {
         }
         if (ins->kind != TAC_BINARY) continue;
 
+        double fa, fb;
+        if ((ins->type == TYPE_FLOAT || (ins->arg1 && strchr(ins->arg1, '.')) || (ins->arg2 && strchr(ins->arg2, '.'))) &&
+            is_num_lit(ins->arg1, &fa) && is_num_lit(ins->arg2, &fb)) {
+            char buf[64];
+            int ok = 1;
+            if (strcmp(ins->op, "+") == 0)       snprintf(buf, sizeof(buf), "%.15g", fa + fb);
+            else if (strcmp(ins->op, "-") == 0)  snprintf(buf, sizeof(buf), "%.15g", fa - fb);
+            else if (strcmp(ins->op, "*") == 0)  snprintf(buf, sizeof(buf), "%.15g", fa * fb);
+            else if (strcmp(ins->op, "/") == 0 && fb != 0.0) snprintf(buf, sizeof(buf), "%.15g", fa / fb);
+            else if (strcmp(ins->op, "<") == 0)  snprintf(buf, sizeof(buf), "%s", fa < fb ? "true" : "false");
+            else if (strcmp(ins->op, ">") == 0)  snprintf(buf, sizeof(buf), "%s", fa > fb ? "true" : "false");
+            else if (strcmp(ins->op, "<=") == 0) snprintf(buf, sizeof(buf), "%s", fa <= fb ? "true" : "false");
+            else if (strcmp(ins->op, ">=") == 0) snprintf(buf, sizeof(buf), "%s", fa >= fb ? "true" : "false");
+            else if (strcmp(ins->op, "==") == 0) snprintf(buf, sizeof(buf), "%s", fa == fb ? "true" : "false");
+            else if (strcmp(ins->op, "!=") == 0) snprintf(buf, sizeof(buf), "%s", fa != fb ? "true" : "false");
+            else ok = 0;
+
+            if (ok) {
+                add_note(res, "Constant folding: %s = %s %s %s -> %s", ins->res, ins->arg1, ins->op, ins->arg2, buf);
+                set_assign(ins, buf);
+                changes++;
+                continue;
+            }
+        }
+
         long a, b;
-        if (is_int(ins->arg1, &a) && is_int(ins->arg2, &b)) {
+        if (ins->type != TYPE_FLOAT && is_int(ins->arg1, &a) && is_int(ins->arg2, &b)) {
             char buf[32];
             int ok = 1;
             if (strcmp(ins->op, "+") == 0)       snprintf(buf, sizeof(buf), "%ld", a + b);
@@ -115,8 +162,9 @@ static int count_uses(const TACList *tac, const char *name) {
     int uses = 0;
     for (const TACInstr *ins = tac->head; ins; ins = ins->next) {
         if (ins->kind == TAC_CALL) continue;
-        if (ins->arg1 && strcmp(ins->arg1, name) == 0) uses++;
-        if (ins->arg2 && strcmp(ins->arg2, name) == 0) uses++;
+        if (operand_uses_name(ins->arg1, name)) uses++;
+        if (operand_uses_name(ins->arg2, name)) uses++;
+        if (ins->res && strchr(ins->res, '[') && operand_uses_name(ins->res, name)) uses++;
     }
     return uses;
 }

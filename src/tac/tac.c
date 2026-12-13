@@ -55,9 +55,15 @@ static char *gen_expr(TACList *list, const ASTNode *n) {
 
     switch (n->kind) {
         case AST_INT:   snprintf(buf, sizeof(buf), "%d", n->int_val); return mc_strdup(buf);
-        case AST_FLOAT: snprintf(buf, sizeof(buf), "%g", n->float_val); return mc_strdup(buf);
+        case AST_FLOAT: snprintf(buf, sizeof(buf), "%.15g", n->float_val); return mc_strdup(buf);
         case AST_BOOL:  return mc_strdup(n->int_val ? "true" : "false");
-        case AST_CHAR:  snprintf(buf, sizeof(buf), "'%c'", n->int_val); return mc_strdup(buf);
+        case AST_CHAR:
+            if (n->int_val >= 32 && n->int_val <= 126 && n->int_val != '\'' && n->int_val != '\\') {
+                snprintf(buf, sizeof(buf), "'%c'", n->int_val);
+            } else {
+                snprintf(buf, sizeof(buf), "%d", n->int_val);
+            }
+            return mc_strdup(buf);
         case AST_VAR:   return mc_strdup(tac_var_name(n));
 
         case AST_ARRAY_ACCESS: {
@@ -97,6 +103,36 @@ static char *gen_expr(TACList *list, const ASTNode *n) {
         }
 
         case AST_BINOP: {
+            if (strcmp(n->name, "&&") == 0) {
+                char *t = new_temp(list);
+                char *l_false = new_label(list);
+                char *l_end   = new_label(list);
+                char *l = gen_expr(list, n->c[0]);
+                emit(list, TAC_IF_FALSE, l_false, l, NULL, NULL);
+                char *r = gen_expr(list, n->c[1]);
+                emit(list, TAC_ASSIGN, t, r, NULL, NULL);
+                emit(list, TAC_GOTO, l_end, NULL, NULL, NULL);
+                emit(list, TAC_LABEL, l_false, NULL, NULL, NULL);
+                emit(list, TAC_ASSIGN, t, "false", NULL, NULL);
+                emit(list, TAC_LABEL, l_end, NULL, NULL, NULL);
+                free(l); free(r); free(l_false); free(l_end);
+                return t;
+            }
+            if (strcmp(n->name, "||") == 0) {
+                char *t = new_temp(list);
+                char *l_rhs = new_label(list);
+                char *l_end = new_label(list);
+                char *l = gen_expr(list, n->c[0]);
+                emit(list, TAC_IF_FALSE, l_rhs, l, NULL, NULL);
+                emit(list, TAC_ASSIGN, t, "true", NULL, NULL);
+                emit(list, TAC_GOTO, l_end, NULL, NULL, NULL);
+                emit(list, TAC_LABEL, l_rhs, NULL, NULL, NULL);
+                char *r = gen_expr(list, n->c[1]);
+                emit(list, TAC_ASSIGN, t, r, NULL, NULL);
+                emit(list, TAC_LABEL, l_end, NULL, NULL, NULL);
+                free(l); free(r); free(l_rhs); free(l_end);
+                return t;
+            }
             char *l = gen_expr(list, n->c[0]);
             char *r = gen_expr(list, n->c[1]);
             char *t = new_temp(list);
@@ -179,11 +215,15 @@ static void gen_stmt(TACList *list, const ASTNode *n) {
         }
 
         case AST_PRINT:
-            for (const ASTNode *e = n->c[0]; e; e = e->next) {
-                char *v = gen_expr(list, e);
-                emit(list, TAC_PRINT, NULL, v, NULL, NULL);
-                list->tail->type = e->type;
-                free(v);
+            if (n->int_val == 1) {
+                emit_call(list, "printf", n->c[0], 0);
+            } else {
+                for (const ASTNode *e = n->c[0]; e; e = e->next) {
+                    char *v = gen_expr(list, e);
+                    emit(list, TAC_PRINT, NULL, v, NULL, NULL);
+                    list->tail->type = e->type;
+                    free(v);
+                }
             }
             break;
 

@@ -7,6 +7,7 @@ export interface ScopeEntry {
   kind: string;
   type: DataType;
   arraySize?: number;
+  isArrayParam?: boolean;
   scope: string;
   depth: number;
   line: number;
@@ -75,15 +76,17 @@ export function runSemanticAnalysis(root: AstNode): {
   };
 
   const usedTacNames = new Set<string>();
+  const isReservedTemp = (s: string) => /^t\d+$/.test(s);
 
   const makeUniqueTacName = (name: string, kind: string): string => {
-    if (kind === "func" || kind === "class" || !usedTacNames.has(name)) {
-      if (kind !== "func" && kind !== "class") usedTacNames.add(name);
+    if (kind === "func" || kind === "class") return name;
+    if (!isReservedTemp(name) && !usedTacNames.has(name)) {
+      usedTacNames.add(name);
       return name;
     }
     for (let suffix = 1; ; suffix++) {
       const candidate = `${name}_${suffix}`;
-      if (!usedTacNames.has(candidate)) {
+      if (!isReservedTemp(candidate) && !usedTacNames.has(candidate)) {
         usedTacNames.add(candidate);
         return candidate;
       }
@@ -311,7 +314,13 @@ export function runSemanticAnalysis(root: AstNode): {
         inFunction = true;
         enterScope(n.name ?? "fn");
         for (const p of params) {
-          const pe = insert({ name: p.name ?? "", kind: "param", type: p.type, line: p.line });
+          const pe = insert({
+            name: p.name ?? "",
+            kind: "param",
+            type: p.type,
+            isArrayParam: !!p.isArray,
+            line: p.line,
+          });
           if (!pe) {
             errors.push({ line: p.line, message: `Duplicate parameter '${p.name}'` });
           } else {

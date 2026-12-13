@@ -58,6 +58,8 @@ function unquote(raw: string): string {
     .replace(/\\n/g, "\n")
     .replace(/\\t/g, "\t")
     .replace(/\\r/g, "\r")
+    .replace(/\\0/g, "\0")
+    .replace(/\\'/g, "'")
     .replace(/\\"/g, '"')
     .replace(/\\\\/g, "\\");
 }

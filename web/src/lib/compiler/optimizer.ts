@@ -1,7 +1,17 @@
 import { TACInstr } from "./tac";
 
 const isInt = (s?: string) => !!s && /^-?\d+$/.test(s);
+const isNum = (s?: string) => !!s && /^-?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(s);
 const isTemp = (s?: string) => !!s && /^t\d+$/.test(s);
+
+function operandUsesName(op: string | undefined, name: string): boolean {
+  if (!op) return false;
+  if (op === name) return true;
+  const lb = op.indexOf("[");
+  const rb = op.lastIndexOf("]");
+  if (lb > 0 && rb > lb + 1 && op.slice(lb + 1, rb) === name) return true;
+  return false;
+}
 
 export function optimizeTac(raw: TACInstr[]): {
   optimized: TACInstr[];
@@ -17,8 +27,9 @@ export function optimizeTac(raw: TACInstr[]): {
     let uses = 0;
     for (const ins of list) {
       if (ins.kind === "call") continue;
-      if (ins.arg1 === name) uses++;
-      if (ins.arg2 === name) uses++;
+      if (operandUsesName(ins.arg1, name)) uses++;
+      if (operandUsesName(ins.arg2, name)) uses++;
+      if (ins.res && ins.res.includes("[") && operandUsesName(ins.res, name)) uses++;
     }
     return uses;
   };
@@ -35,7 +46,35 @@ export function optimizeTac(raw: TACInstr[]): {
         ins.arg1 = v;
         delete ins.op;
         changed++;
-      } else if (ins.kind === "binary" && isInt(ins.arg1) && isInt(ins.arg2)) {
+      } else if (
+        ins.kind === "binary" &&
+        (ins.type === "float" || ins.arg1?.includes(".") || ins.arg2?.includes(".")) &&
+        isNum(ins.arg1) &&
+        isNum(ins.arg2)
+      ) {
+        const a = parseFloat(ins.arg1!);
+        const b = parseFloat(ins.arg2!);
+        let val: string | null = null;
+        if (ins.op === "+") val = String(a + b);
+        else if (ins.op === "-") val = String(a - b);
+        else if (ins.op === "*") val = String(a * b);
+        else if (ins.op === "/" && b !== 0) val = String(a / b);
+        else if (ins.op === "<") val = String(a < b);
+        else if (ins.op === ">") val = String(a > b);
+        else if (ins.op === "<=") val = String(a <= b);
+        else if (ins.op === ">=") val = String(a >= b);
+        else if (ins.op === "==") val = String(a === b);
+        else if (ins.op === "!=") val = String(a !== b);
+
+        if (val !== null) {
+          passes.push(`Constant folding: ${ins.res} = ${ins.arg1} ${ins.op} ${ins.arg2} -> ${val}`);
+          ins.kind = "assign";
+          ins.arg1 = val;
+          delete ins.op;
+          delete ins.arg2;
+          changed++;
+        }
+      } else if (ins.kind === "binary" && ins.type !== "float" && isInt(ins.arg1) && isInt(ins.arg2)) {
         const a = parseInt(ins.arg1!, 10);
         const b = parseInt(ins.arg2!, 10);
         let val: string | null = null;

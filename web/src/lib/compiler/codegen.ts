@@ -6,6 +6,7 @@ interface VarSlot {
   name: string;
   type: DataType;
   isArray: boolean;
+  isArrayParam: boolean;
   arraySize: number;
   isGlobal: boolean;
   rbpOffset: number;
@@ -45,6 +46,9 @@ function formatNasmString(quoted: string): string {
   };
   for (let i = 0; i < inner.length; i++) {
     const c = inner[i];
+    if (c === "\n") { flush(); parts.push("10"); continue; }
+    if (c === "\t") { flush(); parts.push("9"); continue; }
+    if (c === "\r") { flush(); parts.push("13"); continue; }
     if (c === "\\" && i + 1 < inner.length) {
       const nxt = inner[i + 1];
       if (nxt === "n") { flush(); parts.push("10"); i++; continue; }
@@ -143,18 +147,26 @@ export function generateAssembly(tac: TACInstr[], scopes: Scope[]): string[] {
     return f.slots.get(op)?.type ?? "int";
   };
 
-  const addLocal = (f: Frame, name: string, type: DataType, isArray = false, arraySize = 1) => {
+  const addLocal = (
+    f: Frame,
+    name: string,
+    type: DataType,
+    isArray = false,
+    arraySize = 1,
+    isArrayParam = false
+  ) => {
     const ex = f.slots.get(name);
     if (ex) {
       if (ex.type === "unknown" && type !== "unknown") ex.type = type;
       return;
     }
-    const elems = isArray && arraySize > 0 ? arraySize : 1;
+    const elems = isArray && !isArrayParam && arraySize > 0 ? arraySize : 1;
     f.stackBytes += elems * 8;
     f.slots.set(name, {
       name,
       type,
       isArray,
+      isArrayParam,
       arraySize: elems,
       isGlobal: false,
       rbpOffset: f.stackBytes,
@@ -189,6 +201,7 @@ export function generateAssembly(tac: TACInstr[], scopes: Scope[]): string[] {
             name: e.tacName,
             type: e.type,
             isArray: e.kind === "array",
+            isArrayParam: false,
             arraySize: e.arraySize ?? 1,
             isGlobal: true,
             rbpOffset: 0,
@@ -206,7 +219,14 @@ export function generateAssembly(tac: TACInstr[], scopes: Scope[]): string[] {
       }
       for (const e of s.entries) {
         if (e.kind === "param" || e.kind === "var" || e.kind === "array") {
-          addLocal(f, e.tacName, e.type, e.kind === "array", e.arraySize ?? 1);
+          addLocal(
+            f,
+            e.tacName,
+            e.type,
+            e.kind === "array" || !!e.isArrayParam,
+            e.arraySize ?? 1,
+            !!e.isArrayParam
+          );
         }
       }
     }
@@ -268,15 +288,21 @@ export function generateAssembly(tac: TACInstr[], scopes: Scope[]): string[] {
       const vs = f.slots.get(arr.arr);
       loadIntReg(f, arr.idx, "r11");
       lines.push(
-        vs && !vs.isGlobal
-          ? `    lea r10, [rbp - ${vs.rbpOffset}]`
-          : `    lea r10, [rel ${vs?.name ?? arr.arr}]`,
+        vs?.isArrayParam
+          ? `    mov r10, [rbp - ${vs.rbpOffset}]`
+          : vs && !vs.isGlobal
+            ? `    lea r10, [rbp - ${vs.rbpOffset}]`
+            : `    lea r10, [rel ${vs?.name ?? arr.arr}]`,
         `    mov ${reg}, [r10 + r11*8]`
       );
       return;
     }
     const vs = f.slots.get(op);
-    lines.push(`    mov ${reg}, ${vs ? slotMem(vs) : `[rel ${op}]`}`);
+    if (vs && vs.isArray && !vs.isArrayParam) {
+      lines.push(`    lea ${reg}, ${slotMem(vs)}`);
+    } else {
+      lines.push(`    mov ${reg}, ${vs ? slotMem(vs) : `[rel ${op}]`}`);
+    }
   };
 
   const storeIntReg = (f: Frame, dst: string, reg: string) => {
@@ -285,9 +311,11 @@ export function generateAssembly(tac: TACInstr[], scopes: Scope[]): string[] {
       const vs = f.slots.get(arr.arr);
       loadIntReg(f, arr.idx, "r11");
       lines.push(
-        vs && !vs.isGlobal
-          ? `    lea r10, [rbp - ${vs.rbpOffset}]`
-          : `    lea r10, [rel ${vs?.name ?? arr.arr}]`,
+        vs?.isArrayParam
+          ? `    mov r10, [rbp - ${vs.rbpOffset}]`
+          : vs && !vs.isGlobal
+            ? `    lea r10, [rbp - ${vs.rbpOffset}]`
+            : `    lea r10, [rel ${vs?.name ?? arr.arr}]`,
         `    mov [r10 + r11*8], ${reg}`
       );
       return;
@@ -307,9 +335,11 @@ export function generateAssembly(tac: TACInstr[], scopes: Scope[]): string[] {
       const vs = f.slots.get(arr.arr);
       loadIntReg(f, arr.idx, "r11");
       lines.push(
-        vs && !vs.isGlobal
-          ? `    lea r10, [rbp - ${vs.rbpOffset}]`
-          : `    lea r10, [rel ${vs?.name ?? arr.arr}]`
+        vs?.isArrayParam
+          ? `    mov r10, [rbp - ${vs.rbpOffset}]`
+          : vs && !vs.isGlobal
+            ? `    lea r10, [rbp - ${vs.rbpOffset}]`
+            : `    lea r10, [rel ${vs?.name ?? arr.arr}]`
       );
       if (vs?.type === "float") {
         lines.push(`    movsd ${xmm}, [r10 + r11*8]`);
@@ -333,9 +363,11 @@ export function generateAssembly(tac: TACInstr[], scopes: Scope[]): string[] {
       const vs = f.slots.get(arr.arr);
       loadIntReg(f, arr.idx, "r11");
       lines.push(
-        vs && !vs.isGlobal
-          ? `    lea r10, [rbp - ${vs.rbpOffset}]`
-          : `    lea r10, [rel ${vs?.name ?? arr.arr}]`,
+        vs?.isArrayParam
+          ? `    mov r10, [rbp - ${vs.rbpOffset}]`
+          : vs && !vs.isGlobal
+            ? `    lea r10, [rbp - ${vs.rbpOffset}]`
+            : `    lea r10, [rel ${vs?.name ?? arr.arr}]`,
         `    movsd [r10 + r11*8], ${xmm}`
       );
       return;
@@ -513,13 +545,22 @@ export function generateAssembly(tac: TACInstr[], scopes: Scope[]): string[] {
     emitBody(f, tac);
     lines.push("    xor eax, eax", "    mov rsp, rbp", "    pop rbp", "    ret");
   } else {
+    const globalInits: TACInstr[] = [];
+    let inFn = false;
+    for (const ins of tac) {
+      if (ins.kind === "funcBegin") { inFn = true; continue; }
+      if (ins.kind === "funcEnd") { inFn = false; continue; }
+      if (!inFn) globalInits.push(ins);
+    }
+
     for (let i = 0; i < tac.length; i++) {
       if (tac[i].kind !== "funcBegin") continue;
       const fnName = tac[i].res ?? "fn";
       let j = i + 1;
       while (j < tac.length && tac[j].kind !== "funcEnd") j++;
       const slice = tac.slice(i + 1, j);
-      const f = buildFrame(fnName, slice);
+      const bodyWithGlobals = fnName === "main" && globalInits.length > 0 ? [...globalInits, ...slice] : slice;
+      const f = buildFrame(fnName, bodyWithGlobals);
 
       lines.push(`${fnName}:`, "    push rbp", "    mov rbp, rsp");
       if (f.stackBytes > 0) lines.push(`    sub rsp, ${f.stackBytes}`);
@@ -549,7 +590,7 @@ export function generateAssembly(tac: TACInstr[], scopes: Scope[]): string[] {
         }
       }
 
-      emitBody(f, slice);
+      emitBody(f, bodyWithGlobals);
       lines.push("    mov rsp, rbp", "    pop rbp", "    ret", "");
       i = j;
     }

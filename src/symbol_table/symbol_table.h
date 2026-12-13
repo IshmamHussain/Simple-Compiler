@@ -31,6 +31,7 @@ typedef struct SymbolEntry {
     SymbolKind kind;
     DataType type;
     int array_size;       /* Element count for SYM_ARRAY */
+    int is_array_param;   /* 1 if SYM_PARAM is an array pointer (e.g. int a[]) */
     int scope_id;
     int scope_depth;
     char *scope_label;

@@ -284,7 +284,7 @@ return_stmt
 
 print_stmt
     : KW_PRINT expr ';'                        { $$ = ast_new(AST_PRINT, yylineno); $$->c[0] = $2; }
-    | KW_PRINTF '(' arg_list_opt ')' ';'       { $$ = ast_new(AST_PRINT, yylineno); $$->c[0] = $3; }
+    | KW_PRINTF '(' arg_list_opt ')' ';'       { $$ = ast_new(AST_PRINT, yylineno); $$->int_val = 1; $$->c[0] = $3; }
     | KW_SYS_PRINTLN '(' arg_list_opt ')' ';'  { $$ = ast_new(AST_PRINT, yylineno); $$->c[0] = $3; }
     | KW_SYS_PRINT '(' arg_list_opt ')' ';'    { $$ = ast_new(AST_PRINT, yylineno); $$->c[0] = $3; }
     | KW_COUT cout_chain ';'                   { $$ = ast_new(AST_PRINT, yylineno); $$->c[0] = $2; }

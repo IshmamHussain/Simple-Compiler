@@ -80,7 +80,16 @@ SymbolEntry *symtab_lookup_any_scope(const SymbolTable *st, const char *name) {
     return NULL;
 }
 
+static int is_reserved_temp_name(const char *s) {
+    if (!s || s[0] != 't' || s[1] < '0' || s[1] > '9') return 0;
+    for (int i = 1; s[i]; i++) {
+        if (s[i] < '0' || s[i] > '9') return 0;
+    }
+    return 1;
+}
+
 static int tac_name_exists(const SymbolTable *st, const char *candidate) {
+    if (is_reserved_temp_name(candidate)) return 1;
     for (const Scope *s = st->all_scopes_head; s != NULL; s = s->next_all) {
         for (const SymbolEntry *e = s->entries; e != NULL; e = e->next) {
             if ((e->kind == SYM_VAR || e->kind == SYM_PARAM || e->kind == SYM_ARRAY) &&

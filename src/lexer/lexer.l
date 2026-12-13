@@ -66,6 +66,23 @@ static char *unquote_string(const char *raw) {
     return buf;
 }
 
+static int decode_char_lit(const char *raw) {
+    if (!raw || raw[0] != '\'') return 0;
+    if (raw[1] == '\\' && raw[2] != '\0') {
+        switch (raw[2]) {
+            case 'n':  return '\n';
+            case 't':  return '\t';
+            case 'r':  return '\r';
+            case '0':  return '\0';
+            case '\\': return '\\';
+            case '\'': return '\'';
+            case '"':  return '"';
+            default:   return (unsigned char)raw[2];
+        }
+    }
+    return (unsigned char)raw[1];
+}
+
 #define EMIT(tok, name) do { record_token((name), yytext, yylineno); return (tok); } while (0)
 %}
 
@@ -190,7 +207,7 @@ CHR_LIT     \'([^\\\'\r\n]|\\.)\'
 ";"                     { EMIT(';', "DELIM_SEMI"); }
 
 {STR_LIT}               { yylval.str_val = unquote_string(yytext); EMIT(STRING_LIT, "STRING_LIT"); }
-{CHR_LIT}               { yylval.int_val = (unsigned char)yytext[1]; EMIT(CHAR_LIT, "CHAR_LIT"); }
+{CHR_LIT}               { yylval.int_val = decode_char_lit(yytext); EMIT(CHAR_LIT, "CHAR_LIT"); }
 {FLOAT_LIT}             { yylval.float_val = strtod(yytext, NULL); EMIT(FLOAT_LIT, "FLOAT_LIT"); }
 {INT_LIT}               { yylval.int_val = atoi(yytext); EMIT(INT_LIT, "INT_LIT"); }
 {ID}                    { yylval.str_val = mc_strdup(yytext); EMIT(ID, "ID"); }

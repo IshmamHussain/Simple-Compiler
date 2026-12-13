@@ -122,7 +122,13 @@ static void format_nasm_string(const char *quoted, char *out, size_t sz) {
   for (size_t i = start; i < end && pos + 16 < sz; i++) {
     unsigned char c = (unsigned char)quoted[i];
     int special = -1;
-    if (c == '\\' && i + 1 < end) {
+    if (c == '\n') {
+      special = 10;
+    } else if (c == '\t') {
+      special = 9;
+    } else if (c == '\r') {
+      special = 13;
+    } else if (c == '\\' && i + 1 < end) {
       char nxt = quoted[i + 1];
       if (nxt == 'n') {
         special = 10;
@@ -169,6 +175,7 @@ typedef struct {
   char *name;
   DataType type;
   int is_array;
+  int is_array_param;
   int array_size;
   int is_global;
   int rbp_offset; /* [rbp - rbp_offset] for locals/params/temps */
@@ -209,7 +216,8 @@ static VarSlot *frame_add_global(Frame *f, const char *name, DataType type,
 }
 
 static VarSlot *frame_add_local(Frame *f, const char *name, DataType type,
-                                int is_array, int array_size) {
+                                int is_array, int array_size,
+                                int is_array_param) {
   VarSlot *ex = frame_find(f, name);
   if (ex) {
     if (ex->type == TYPE_UNKNOWN && type != TYPE_UNKNOWN)
@@ -218,12 +226,13 @@ static VarSlot *frame_add_local(Frame *f, const char *name, DataType type,
   }
   if (f->count >= 512)
     return &f->slots[0];
-  int elems = (is_array && array_size > 0) ? array_size : 1;
+  int elems = (is_array && !is_array_param && array_size > 0) ? array_size : 1;
   f->stack_bytes += elems * 8;
   VarSlot *s = &f->slots[f->count++];
   s->name = mc_strdup(name);
   s->type = type;
   s->is_array = is_array;
+  s->is_array_param = is_array_param;
   s->array_size = elems;
   s->is_global = 0;
   s->rbp_offset = f->stack_bytes;
@@ -298,12 +307,12 @@ static void add_operand_slot(Frame *f, const char *op) {
   char arr[128], idx[128];
   if (parse_array_ref(op, arr, sizeof(arr), idx, sizeof(idx))) {
     if (!frame_find(f, arr))
-      frame_add_local(f, arr, TYPE_INT, 1, 1);
+      frame_add_local(f, arr, TYPE_INT, 1, 1, 0);
     add_operand_slot(f, idx);
     return;
   }
   if (!frame_find(f, op))
-    frame_add_local(f, op, TYPE_UNKNOWN, 0, 1);
+    frame_add_local(f, op, TYPE_UNKNOWN, 0, 1, 0);
 }
 
 static void build_frame(Frame *f, const SymbolTable *symtab,
@@ -339,7 +348,9 @@ static void build_frame(Frame *f, const SymbolTable *symtab,
     for (const SymbolEntry *e = s->entries; e; e = e->next) {
       if (e->kind == SYM_PARAM || e->kind == SYM_VAR || e->kind == SYM_ARRAY) {
         const char *vname = e->tac_name ? e->tac_name : e->name;
-        frame_add_local(f, vname, e->type, e->kind == SYM_ARRAY, e->array_size);
+        frame_add_local(f, vname, e->type,
+                        e->kind == SYM_ARRAY || e->is_array_param,
+                        e->array_size, e->is_array_param);
       }
     }
   }
@@ -431,7 +442,9 @@ static void load_int_reg(AsmProgram *prog, Frame *f, ConstPool *str_pool,
   if (parse_array_ref(op, arr, sizeof(arr), idx, sizeof(idx))) {
     VarSlot *vs = frame_find(f, arr);
     load_int_reg(prog, f, str_pool, idx, "r11");
-    if (vs && vs->is_global)
+    if (vs && vs->is_array_param)
+      emit(prog, "    mov r10, [rbp - %d]", vs->rbp_offset);
+    else if (vs && vs->is_global)
       emit(prog, "    lea r10, [rel %s]", vs->name);
     else if (vs)
       emit(prog, "    lea r10, [rbp - %d]", vs->rbp_offset);
@@ -441,7 +454,11 @@ static void load_int_reg(AsmProgram *prog, Frame *f, ConstPool *str_pool,
     return;
   }
   VarSlot *vs = frame_find(f, op);
-  if (vs) {
+  if (vs && vs->is_array && !vs->is_array_param) {
+    char mem[64];
+    slot_mem(vs, mem, sizeof(mem));
+    emit(prog, "    lea %s, %s", reg, mem);
+  } else if (vs) {
     char mem[64];
     slot_mem(vs, mem, sizeof(mem));
     emit(prog, "    mov %s, %s", reg, mem);
@@ -456,7 +473,9 @@ static void store_int_reg(AsmProgram *prog, Frame *f, ConstPool *str_pool,
   if (parse_array_ref(dst, arr, sizeof(arr), idx, sizeof(idx))) {
     VarSlot *vs = frame_find(f, arr);
     load_int_reg(prog, f, str_pool, idx, "r11");
-    if (vs && vs->is_global)
+    if (vs && vs->is_array_param)
+      emit(prog, "    mov r10, [rbp - %d]", vs->rbp_offset);
+    else if (vs && vs->is_global)
       emit(prog, "    lea r10, [rel %s]", vs->name);
     else if (vs)
       emit(prog, "    lea r10, [rbp - %d]", vs->rbp_offset);
@@ -491,7 +510,9 @@ static void load_float_reg(AsmProgram *prog, Frame *f, ConstPool *str_pool,
   if (parse_array_ref(op, arr, sizeof(arr), idx, sizeof(idx))) {
     VarSlot *vs = frame_find(f, arr);
     load_int_reg(prog, f, str_pool, idx, "r11");
-    if (vs && vs->is_global)
+    if (vs && vs->is_array_param)
+      emit(prog, "    mov r10, [rbp - %d]", vs->rbp_offset);
+    else if (vs && vs->is_global)
       emit(prog, "    lea r10, [rel %s]", vs->name);
     else if (vs)
       emit(prog, "    lea r10, [rbp - %d]", vs->rbp_offset);
@@ -526,7 +547,9 @@ static void store_float_reg(AsmProgram *prog, Frame *f, ConstPool *str_pool,
   if (parse_array_ref(dst, arr, sizeof(arr), idx, sizeof(idx))) {
     VarSlot *vs = frame_find(f, arr);
     load_int_reg(prog, f, str_pool, idx, "r11");
-    if (vs && vs->is_global)
+    if (vs && vs->is_array_param)
+      emit(prog, "    mov r10, [rbp - %d]", vs->rbp_offset);
+    else if (vs && vs->is_global)
       emit(prog, "    lea r10, [rel %s]", vs->name);
     else if (vs)
       emit(prog, "    lea r10, [rbp - %d]", vs->rbp_offset);
@@ -965,6 +988,32 @@ AsmProgram *codegen_x86_64(const TACList *tac, const SymbolTable *symtab) {
     emit(prog, "    ret");
     frame_free(&f);
   } else {
+    TACList global_inits = {NULL, NULL, 0, 0};
+    int in_fn = 0;
+    for (const TACInstr *ins = tac ? tac->head : NULL; ins; ins = ins->next) {
+      if (ins->kind == TAC_FUNC_BEGIN) {
+        in_fn = 1;
+        continue;
+      }
+      if (ins->kind == TAC_FUNC_END) {
+        in_fn = 0;
+        continue;
+      }
+      if (!in_fn) {
+        TACInstr *copy = (TACInstr *)calloc(1, sizeof(TACInstr));
+        if (!copy)
+          exit(EXIT_FAILURE);
+        *copy = *ins;
+        copy->next = NULL;
+        if (!global_inits.head)
+          global_inits.head = global_inits.tail = copy;
+        else {
+          global_inits.tail->next = copy;
+          global_inits.tail = copy;
+        }
+      }
+    }
+
     const TACInstr *cur = tac ? tac->head : NULL;
     while (cur) {
       if (cur->kind == TAC_FUNC_BEGIN) {
@@ -974,7 +1023,21 @@ AsmProgram *codegen_x86_64(const TACList *tac, const SymbolTable *symtab) {
 
         Frame f;
         build_frame(&f, symtab, cur->res, cur->next, end);
+        if (strcmp(cur->res, "main") == 0 && global_inits.head) {
+          for (const TACInstr *gi = global_inits.head; gi; gi = gi->next) {
+            if (gi->kind != TAC_CALL)
+              add_operand_slot(&f, gi->arg1);
+            if (gi->kind != TAC_CALL)
+              add_operand_slot(&f, gi->arg2);
+            if (gi->kind != TAC_IF_FALSE && gi->res)
+              add_operand_slot(&f, gi->res);
+          }
+          f.stack_bytes = ((f.stack_bytes + 15) / 16) * 16;
+        }
         emit_func_prologue(prog, &f, symtab, cur->res);
+        if (strcmp(cur->res, "main") == 0 && global_inits.head) {
+          emit_body(prog, &f, &str_pool, &flt_pool, global_inits.head, NULL);
+        }
         emit_body(prog, &f, &str_pool, &flt_pool, cur->next, end);
         emit(prog, "    mov rsp, rbp");
         emit(prog, "    pop rbp");
@@ -986,6 +1049,13 @@ AsmProgram *codegen_x86_64(const TACList *tac, const SymbolTable *symtab) {
       } else {
         cur = cur->next;
       }
+    }
+
+    TACInstr *gi = global_inits.head;
+    while (gi) {
+      TACInstr *nxt = gi->next;
+      free(gi);
+      gi = nxt;
     }
   }
 

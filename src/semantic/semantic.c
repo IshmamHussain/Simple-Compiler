@@ -248,7 +248,11 @@ static void check_stmt(SemanticAnalyzer *sa, ASTNode *n) {
                 if (symtab_insert_kind(sa->symtab, p->name, SYM_PARAM, p->type, p->line) != 0) {
                     sem_error(sa, p->line, "Duplicate parameter '%s'", p->name);
                 } else {
-                    set_tac_name(p, symtab_lookup_current(sa->symtab, p->name));
+                    SymbolEntry *pe = symtab_lookup_current(sa->symtab, p->name);
+                    if (pe) {
+                        pe->is_array_param = p->int_val;
+                        set_tac_name(p, pe);
+                    }
                 }
             }
             if (n->c[1]) check_list(sa, n->c[1]->c[0]);
