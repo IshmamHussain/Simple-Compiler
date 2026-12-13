@@ -137,6 +137,90 @@ function AsmLines({ lines }: { lines: string[] }) {
   );
 }
 
+function formatKindLabel(kind: string): string {
+  switch (kind) {
+    case "func":  return "function";
+    case "var":   return "variable";
+    case "param": return "parameter";
+    case "array": return "array";
+    case "class": return "class";
+    default:      return kind;
+  }
+}
+
+function SemanticSymbolCards({
+  symbols,
+  errors,
+}: {
+  symbols: CompileResult["phases"]["semantic"]["symbolTable"];
+  errors: DiagnosticItem[];
+}) {
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+
+  return (
+    <div className="flex flex-col h-full">
+      <ErrorList title="Semantic & Type Errors" errors={errors} />
+
+      <div className="flex items-center justify-between pb-2.5 border-b border-[#1a202c]">
+        <div className="flex items-center gap-2.5">
+          <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-violet-500/20 border border-violet-500/35 text-violet-300 font-mono text-[11px] font-semibold leading-none">
+            03
+          </span>
+          <h2 className="text-sm font-semibold text-[#f8fafc] tracking-tight">
+            Semantic Analysis
+          </h2>
+        </div>
+        <span className="px-2.5 py-0.5 rounded-md bg-[#141923] border border-[#1e2532] text-[11px] font-medium text-[#94a3b8]">
+          Front-End
+        </span>
+      </div>
+
+      <p className="py-2.5 text-xs text-[#94a3b8]">
+        Resolves identifier bindings, verifies operator type compatibility, and validates scoped declarations.
+      </p>
+
+      <div className="flex-1 overflow-auto space-y-2 pr-0.5">
+        {symbols.map((sym, i) => {
+          const isSelected = selectedIdx === i;
+          return (
+            <button
+              key={`${sym.name}-${sym.scope}-${i}`}
+              type="button"
+              onClick={() => setSelectedIdx(isSelected ? null : i)}
+              className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg border text-left transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60 ${
+                isSelected
+                  ? "border-amber-400/70 bg-amber-500/10 shadow-[0_0_0_1px_rgba(251,191,36,0.16)]"
+                  : "border-[#1c2331] bg-[#0c1017] hover:border-amber-400/45 hover:bg-amber-500/[0.05]"
+              }`}
+            >
+              <div className="min-w-0 flex items-center gap-2.5 font-mono text-xs">
+                <span className="text-[#e2e8f0] truncate">
+                  Declare {formatKindLabel(sym.kind)}{" "}
+                  <span className="text-white font-semibold">{sym.name}</span>{" "}
+                  <span className="text-[#64748b]">:</span>{" "}
+                  <span className="text-[#cbd5e1]">{sym.type}</span>
+                </span>
+                <span className="hidden sm:inline text-[11px] text-[#64748b] shrink-0">
+                  ({sym.scope} &middot; L{sym.line})
+                </span>
+              </div>
+              <span className="shrink-0 px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/25 text-sky-300 font-mono text-[11px] font-medium">
+                {sym.type}
+              </span>
+            </button>
+          );
+        })}
+
+        {symbols.length === 0 && (
+          <div className="rounded-lg border border-[#1a202c] bg-[#0b0e14] py-8 text-center text-xs text-[#64748b]">
+            No symbols declared.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function PhasePanels({
   phase,
   result,
@@ -204,45 +288,7 @@ export function PhasePanels({
     if (sem.status === "blocked") {
       return <BlockedState message="Blocked by syntax errors in Phase 2." />;
     }
-    return (
-      <div className="flex flex-col h-full">
-        <ErrorList title="Semantic & Type Errors" errors={sem.errors} />
-        <div className="pb-2.5 text-xs text-[#94a3b8] font-mono">
-          Scoped Symbol Table ({sem.symbolTable.length} entries)
-        </div>
-        <div className="flex-1 overflow-auto rounded-lg border border-[#1a202c] bg-[#0b0e14]">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead className="sticky top-0 bg-[#121722] border-b border-[#1e2532] text-[#94a3b8]">
-              <tr>
-                <th className="py-2 px-3 font-medium">Name</th>
-                <th className="py-2 px-3 font-medium">Kind</th>
-                <th className="py-2 px-3 font-medium">Type</th>
-                <th className="py-2 px-3 font-medium">Scope</th>
-                <th className="py-2 px-3 font-medium w-14">Line</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#151b26] font-mono">
-              {sem.symbolTable.map((sym, i) => (
-                <tr key={`${sym.name}-${sym.scope}-${i}`} className="hover:bg-white/[0.03]">
-                  <td className="py-1.5 px-3 text-emerald-300">{sym.name}</td>
-                  <td className="py-1.5 px-3 text-[#94a3b8]">{sym.kind}</td>
-                  <td className="py-1.5 px-3 text-sky-300">{sym.type}</td>
-                  <td className="py-1.5 px-3 text-[#cbd5e1]">{sym.scope}</td>
-                  <td className="py-1.5 px-3 text-[#64748b]">{sym.line}</td>
-                </tr>
-              ))}
-              {sem.symbolTable.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="py-8 text-center text-[#64748b]">
-                    No symbols declared.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    );
+    return <SemanticSymbolCards symbols={sem.symbolTable} errors={sem.errors} />;
   }
 
   if (phase === "intermediate") {
