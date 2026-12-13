@@ -17,6 +17,7 @@ export interface AstNode {
   line: number;
   type: DataType;
   name?: string;
+  tacName?: string;
   op?: string;
   intVal?: number;
   floatVal?: number;

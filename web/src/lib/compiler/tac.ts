@@ -1,4 +1,4 @@
-import { AstNode } from "./parser";
+import { AstNode, DataType } from "./parser";
 
 export type TACKind =
   | "assign"
@@ -17,6 +17,7 @@ export type TACKind =
 
 export interface TACInstr {
   kind: TACKind;
+  type?: DataType;
   res?: string;
   arg1?: string;
   op?: string;
@@ -33,6 +34,7 @@ export function generateTac(root: AstNode): {
 
   const newTemp = () => `t${++tempCounter}`;
   const newLabel = () => `L${++labelCounter}`;
+  const tacVarName = (n: AstNode) => n.tacName ?? n.name ?? n.label ?? "";
 
   const genExpr = (n: AstNode): string => {
     switch (n.kind) {
@@ -47,11 +49,11 @@ export function generateTac(root: AstNode): {
       case "StringLit":
         return n.label.startsWith('"') ? n.label : `"${n.strVal ?? ""}"`;
       case "VarNode":
-        return n.name ?? n.label;
+        return tacVarName(n);
       case "ArrayAccess": {
         const idx = genExpr(n.children[0]);
         const t = newTemp();
-        instrs.push({ kind: "assign", res: t, arg1: `${n.name}[${idx}]` });
+        instrs.push({ kind: "assign", res: t, arg1: `${tacVarName(n)}[${idx}]` });
         return t;
       }
       case "CallNode":
@@ -75,14 +77,14 @@ export function generateTac(root: AstNode): {
       case "UnaryOp": {
         const opnd = genExpr(n.children[0]);
         const t = newTemp();
-        instrs.push({ kind: "unary", res: t, arg1: opnd, op: n.op ?? "-" });
+        instrs.push({ kind: "unary", type: n.type, res: t, arg1: opnd, op: n.op ?? "-" });
         return t;
       }
       case "BinaryOp": {
         const l = genExpr(n.children[0]);
         const r = genExpr(n.children[1]);
         const t = newTemp();
-        instrs.push({ kind: "binary", res: t, arg1: l, op: n.op ?? "+", arg2: r });
+        instrs.push({ kind: "binary", type: n.type, res: t, arg1: l, op: n.op ?? "+", arg2: r });
         return t;
       }
       default:
@@ -106,39 +108,47 @@ export function generateTac(root: AstNode): {
       }
       case "DeclNode":
         if (n.children[0]) {
-          instrs.push({ kind: "assign", res: n.name ?? "", arg1: genExpr(n.children[0]) });
+          instrs.push({ kind: "assign", res: tacVarName(n), arg1: genExpr(n.children[0]) });
         }
         break;
+      case "ArrayDecl": {
+        const aname = tacVarName(n);
+        n.children.forEach((el, idx) => {
+          instrs.push({ kind: "assign", res: `${aname}[${idx}]`, arg1: genExpr(el) });
+        });
+        break;
+      }
       case "AssignNode":
-        instrs.push({ kind: "assign", res: n.name ?? "", arg1: genExpr(n.children[0]) });
+        instrs.push({ kind: "assign", res: tacVarName(n), arg1: genExpr(n.children[0]) });
         break;
       case "ArrayAssign": {
         const idx = genExpr(n.children[0]);
         const val = genExpr(n.children[1]);
-        instrs.push({ kind: "assign", res: `${n.name}[${idx}]`, arg1: val });
+        instrs.push({ kind: "assign", res: `${tacVarName(n)}[${idx}]`, arg1: val });
         break;
       }
       case "IncDecNode": {
+        const vn = tacVarName(n);
         const t = newTemp();
         instrs.push({
           kind: "binary",
           res: t,
-          arg1: n.name ?? "",
+          arg1: vn,
           op: n.isInc ? "+" : "-",
           arg2: "1",
         });
-        instrs.push({ kind: "assign", res: n.name ?? "", arg1: t });
+        instrs.push({ kind: "assign", res: vn, arg1: t });
         break;
       }
       case "PrintNode":
-        n.children.forEach((e) => instrs.push({ kind: "print", arg1: genExpr(e) }));
+        n.children.forEach((e) => instrs.push({ kind: "print", type: e.type, arg1: genExpr(e) }));
         break;
       case "InputNode":
         n.children.forEach((t) => {
           if (t.kind === "UnaryOp" && t.children[0]?.kind === "VarNode") {
-            instrs.push({ kind: "read", arg1: t.children[0].name ?? "" });
+            instrs.push({ kind: "read", arg1: tacVarName(t.children[0]) });
           } else if (t.kind === "VarNode") {
-            instrs.push({ kind: "read", arg1: t.name ?? "" });
+            instrs.push({ kind: "read", arg1: tacVarName(t) });
           }
         });
         break;

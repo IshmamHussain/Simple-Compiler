@@ -22,6 +22,7 @@ typedef enum {
 
 typedef struct TACInstr {
     TACKind kind;
+    DataType type;
     char *res;
     char *arg1;
     char *arg2;

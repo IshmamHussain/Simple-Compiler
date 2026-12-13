@@ -31,6 +31,12 @@ static void report_missing_var(SemanticAnalyzer *sa, const char *name, int line,
     }
 }
 
+static void set_tac_name(ASTNode *n, const SymbolEntry *e) {
+    if (!n || !e || !e->tac_name) return;
+    free(n->tac_name);
+    n->tac_name = mc_strdup(e->tac_name);
+}
+
 static DataType check_expr(SemanticAnalyzer *sa, ASTNode *n);
 static void check_stmt(SemanticAnalyzer *sa, ASTNode *n);
 
@@ -51,6 +57,7 @@ static DataType check_expr(SemanticAnalyzer *sa, ASTNode *n) {
                 report_missing_var(sa, n->name, n->line, "used before declaration");
                 return n->type = TYPE_ERROR;
             }
+            set_tac_name(n, e);
             return n->type = e->type;
         }
 
@@ -64,6 +71,7 @@ static DataType check_expr(SemanticAnalyzer *sa, ASTNode *n) {
                 report_missing_var(sa, n->name, n->line, "in array access");
                 return n->type = TYPE_ERROR;
             }
+            set_tac_name(n, e);
             return n->type = e->type;
         }
 
@@ -239,6 +247,8 @@ static void check_stmt(SemanticAnalyzer *sa, ASTNode *n) {
             for (ASTNode *p = n->c[0]; p; p = p->next) {
                 if (symtab_insert_kind(sa->symtab, p->name, SYM_PARAM, p->type, p->line) != 0) {
                     sem_error(sa, p->line, "Duplicate parameter '%s'", p->name);
+                } else {
+                    set_tac_name(p, symtab_lookup_current(sa->symtab, p->name));
                 }
             }
             if (n->c[1]) check_list(sa, n->c[1]->c[0]);
@@ -256,6 +266,7 @@ static void check_stmt(SemanticAnalyzer *sa, ASTNode *n) {
                           n->name, ex->scope_label, ex->line_declared);
             } else {
                 symtab_insert_kind(sa->symtab, n->name, SYM_VAR, n->type, n->line);
+                set_tac_name(n, symtab_lookup_current(sa->symtab, n->name));
             }
             if (n->c[0]) {
                 DataType init_t = check_expr(sa, n->c[0]);
@@ -271,6 +282,12 @@ static void check_stmt(SemanticAnalyzer *sa, ASTNode *n) {
             if (n->int_val <= 0) sem_error(sa, n->line, "Array '%s' size must be positive", n->name);
             if (symtab_insert_kind(sa->symtab, n->name, SYM_ARRAY, n->type, n->line) != 0) {
                 sem_error(sa, n->line, "Redeclaration of array '%s'", n->name);
+            } else {
+                SymbolEntry *ae = symtab_lookup_current(sa->symtab, n->name);
+                if (ae) {
+                    ae->array_size = n->int_val;
+                    set_tac_name(n, ae);
+                }
             }
             for (ASTNode *el = n->c[0]; el; el = el->next) {
                 DataType et = check_expr(sa, el);
@@ -290,9 +307,12 @@ static void check_stmt(SemanticAnalyzer *sa, ASTNode *n) {
             }
             if (!e) {
                 report_missing_var(sa, n->name, n->line, "in array assignment");
-            } else if (!can_assign(e->type, rhs)) {
-                sem_error(sa, n->line, "Invalid array assignment: cannot assign '%s' to '%s' (%s)",
-                          type_name(rhs), n->name, type_name(e->type));
+            } else {
+                set_tac_name(n, e);
+                if (!can_assign(e->type, rhs)) {
+                    sem_error(sa, n->line, "Invalid array assignment: cannot assign '%s' to '%s' (%s)",
+                              type_name(rhs), n->name, type_name(e->type));
+                }
             }
             break;
         }
@@ -302,9 +322,12 @@ static void check_stmt(SemanticAnalyzer *sa, ASTNode *n) {
             DataType rhs = check_expr(sa, n->c[0]);
             if (!e) {
                 report_missing_var(sa, n->name, n->line, "in assignment");
-            } else if (!can_assign(e->type, rhs)) {
-                sem_error(sa, n->line, "Invalid assignment: cannot assign '%s' to '%s' (%s)",
-                          type_name(rhs), n->name, type_name(e->type));
+            } else {
+                set_tac_name(n, e);
+                if (!can_assign(e->type, rhs)) {
+                    sem_error(sa, n->line, "Invalid assignment: cannot assign '%s' to '%s' (%s)",
+                              type_name(rhs), n->name, type_name(e->type));
+                }
             }
             break;
         }
@@ -312,7 +335,10 @@ static void check_stmt(SemanticAnalyzer *sa, ASTNode *n) {
         case AST_INC_DEC: {
             SymbolEntry *e = symtab_lookup(sa->symtab, n->name);
             if (!e) report_missing_var(sa, n->name, n->line, "in ++/--");
-            else if (!is_num(e->type)) sem_error(sa, n->line, "++/-- requires numeric variable");
+            else {
+                set_tac_name(n, e);
+                if (!is_num(e->type)) sem_error(sa, n->line, "++/-- requires numeric variable");
+            }
             break;
         }
 

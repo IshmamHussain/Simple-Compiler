@@ -25,6 +25,11 @@ static void emit(TACList *list, TACKind kind, const char *res,
     else { list->tail->next = ins; list->tail = ins; }
 }
 
+static const char *tac_var_name(const ASTNode *n) {
+    if (!n) return "";
+    return n->tac_name ? n->tac_name : (n->name ? n->name : "");
+}
+
 static char *gen_expr(TACList *list, const ASTNode *n);
 
 static char *emit_call(TACList *list, const char *fn_name, const ASTNode *args, int keep_result) {
@@ -53,11 +58,11 @@ static char *gen_expr(TACList *list, const ASTNode *n) {
         case AST_FLOAT: snprintf(buf, sizeof(buf), "%g", n->float_val); return mc_strdup(buf);
         case AST_BOOL:  return mc_strdup(n->int_val ? "true" : "false");
         case AST_CHAR:  snprintf(buf, sizeof(buf), "'%c'", n->int_val); return mc_strdup(buf);
-        case AST_VAR:   return mc_strdup(n->name);
+        case AST_VAR:   return mc_strdup(tac_var_name(n));
 
         case AST_ARRAY_ACCESS: {
             char *idx = gen_expr(list, n->c[0]);
-            snprintf(buf, sizeof(buf), "%s[%s]", n->name, idx);
+            snprintf(buf, sizeof(buf), "%s[%s]", tac_var_name(n), idx);
             char *t = new_temp(list);
             emit(list, TAC_ASSIGN, t, buf, NULL, NULL);
             free(idx);
@@ -86,6 +91,7 @@ static char *gen_expr(TACList *list, const ASTNode *n) {
             char *opnd = gen_expr(list, n->c[0]);
             char *t = new_temp(list);
             emit(list, TAC_UNARY, t, opnd, n->name, NULL);
+            list->tail->type = n->type;
             free(opnd);
             return t;
         }
@@ -95,6 +101,7 @@ static char *gen_expr(TACList *list, const ASTNode *n) {
             char *r = gen_expr(list, n->c[1]);
             char *t = new_temp(list);
             emit(list, TAC_BINARY, t, l, n->name, r);
+            list->tail->type = n->type;
             free(l);
             free(r);
             return t;
@@ -126,14 +133,27 @@ static void gen_stmt(TACList *list, const ASTNode *n) {
         case AST_DECL:
             if (n->c[0]) {
                 char *v = gen_expr(list, n->c[0]);
-                emit(list, TAC_ASSIGN, n->name, v, NULL, NULL);
+                emit(list, TAC_ASSIGN, tac_var_name(n), v, NULL, NULL);
                 free(v);
             }
             break;
 
+        case AST_ARRAY_DECL: {
+            const char *aname = tac_var_name(n);
+            int idx = 0;
+            for (const ASTNode *el = n->c[0]; el; el = el->next, idx++) {
+                char *v = gen_expr(list, el);
+                char lhs[128];
+                snprintf(lhs, sizeof(lhs), "%s[%d]", aname, idx);
+                emit(list, TAC_ASSIGN, lhs, v, NULL, NULL);
+                free(v);
+            }
+            break;
+        }
+
         case AST_ASSIGN: {
             char *v = gen_expr(list, n->c[0]);
-            emit(list, TAC_ASSIGN, n->name, v, NULL, NULL);
+            emit(list, TAC_ASSIGN, tac_var_name(n), v, NULL, NULL);
             free(v);
             break;
         }
@@ -142,7 +162,7 @@ static void gen_stmt(TACList *list, const ASTNode *n) {
             char *idx = gen_expr(list, n->c[0]);
             char *v = gen_expr(list, n->c[1]);
             char lhs[128];
-            snprintf(lhs, sizeof(lhs), "%s[%s]", n->name, idx);
+            snprintf(lhs, sizeof(lhs), "%s[%s]", tac_var_name(n), idx);
             emit(list, TAC_ASSIGN, lhs, v, NULL, NULL);
             free(idx);
             free(v);
@@ -150,9 +170,10 @@ static void gen_stmt(TACList *list, const ASTNode *n) {
         }
 
         case AST_INC_DEC: {
+            const char *vn = tac_var_name(n);
             char *t = new_temp(list);
-            emit(list, TAC_BINARY, t, n->name, n->int_val ? "+" : "-", "1");
-            emit(list, TAC_ASSIGN, n->name, t, NULL, NULL);
+            emit(list, TAC_BINARY, t, vn, n->int_val ? "+" : "-", "1");
+            emit(list, TAC_ASSIGN, vn, t, NULL, NULL);
             free(t);
             break;
         }
@@ -161,6 +182,7 @@ static void gen_stmt(TACList *list, const ASTNode *n) {
             for (const ASTNode *e = n->c[0]; e; e = e->next) {
                 char *v = gen_expr(list, e);
                 emit(list, TAC_PRINT, NULL, v, NULL, NULL);
+                list->tail->type = e->type;
                 free(v);
             }
             break;
@@ -168,9 +190,9 @@ static void gen_stmt(TACList *list, const ASTNode *n) {
         case AST_INPUT:
             for (const ASTNode *t = n->c[0]; t; t = t->next) {
                 if (t->kind == AST_UNOP && t->c[0] && t->c[0]->kind == AST_VAR) {
-                    emit(list, TAC_READ, NULL, t->c[0]->name, NULL, NULL);
+                    emit(list, TAC_READ, NULL, tac_var_name(t->c[0]), NULL, NULL);
                 } else if (t->kind == AST_VAR) {
-                    emit(list, TAC_READ, NULL, t->name, NULL, NULL);
+                    emit(list, TAC_READ, NULL, tac_var_name(t), NULL, NULL);
                 }
             }
             break;
@@ -271,6 +293,7 @@ TACList *tac_clone(const TACList *src) {
     copy->label_counter = src->label_counter;
     for (const TACInstr *ins = src->head; ins; ins = ins->next) {
         emit(copy, ins->kind, ins->res, ins->arg1, ins->op, ins->arg2);
+        copy->tail->type = ins->type;
     }
     return copy;
 }

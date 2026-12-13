@@ -27,14 +27,14 @@ export function compileInTypeScript(
   /* Phase 3: Semantic Analysis & Symbol Table */
   const sem = synOk
     ? runSemanticAnalysis(syn.ast!)
-    : { errors: [], symbolTable: [] };
+    : { errors: [], symbolTable: [], scopes: [] };
   const semOk = synOk && sem.errors.length === 0;
 
   /* Phase 4, 5, 6: TAC -> Optimization -> Assembly + Interpreter execution */
   const tacRes = semOk ? generateTac(syn.ast!) : null;
   const optRes = tacRes ? optimizeTac(tacRes.instrs) : null;
   const asmLines = optRes
-    ? generateAssembly(optRes.optimized, sem.symbolTable, tacRes!.tempCount)
+    ? generateAssembly(optRes.optimized, sem.scopes)
     : [];
 
   const execution = semOk

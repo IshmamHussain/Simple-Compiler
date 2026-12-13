@@ -41,6 +41,35 @@ run_case() {
     fi
 
     rm -f "$tmp_out"
+
+    if [ "$expect_exit" -eq 0 ]; then
+        local all_out
+        all_out=$(mktemp)
+        "$COMPILER" --all "$file" > "$all_out" 2>&1
+        local all_rc=$?
+        local all_expected="${file%.mc}.all.expected.txt"
+
+        if [ "$all_rc" -ne 0 ]; then
+            echo "[FAIL] $file (--all): expected exit 0, got $all_rc"
+            FAIL=$((FAIL + 1))
+        elif ! grep -q "=== OPTIMIZED TAC" "$all_out" || ! grep -q "=== x86-64 ASSEMBLY ===" "$all_out"; then
+            echo "[FAIL] $file (--all): missing optimized TAC or assembly section"
+            FAIL=$((FAIL + 1))
+        elif [ -f "$all_expected" ]; then
+            if diff -u --strip-trailing-cr "$all_expected" "$all_out" > /dev/null; then
+                echo "[PASS] $file (--all)"
+                PASS=$((PASS + 1))
+            else
+                echo "[FAIL] $file (--all): output differs from $all_expected"
+                diff -u --strip-trailing-cr "$all_expected" "$all_out" || true
+                FAIL=$((FAIL + 1))
+            fi
+        else
+            echo "[PASS] $file (--all)"
+            PASS=$((PASS + 1))
+        fi
+        rm -f "$all_out"
+    fi
 }
 
 for f in tests/valid/*.mc; do

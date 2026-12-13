@@ -80,6 +80,31 @@ SymbolEntry *symtab_lookup_any_scope(const SymbolTable *st, const char *name) {
     return NULL;
 }
 
+static int tac_name_exists(const SymbolTable *st, const char *candidate) {
+    for (const Scope *s = st->all_scopes_head; s != NULL; s = s->next_all) {
+        for (const SymbolEntry *e = s->entries; e != NULL; e = e->next) {
+            if ((e->kind == SYM_VAR || e->kind == SYM_PARAM || e->kind == SYM_ARRAY) &&
+                e->tac_name && strcmp(e->tac_name, candidate) == 0) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+static char *make_unique_tac_name(const SymbolTable *st, const char *name, SymbolKind kind) {
+    if (kind == SYM_FUNC || kind == SYM_CLASS || !tac_name_exists(st, name)) {
+        return mc_strdup(name);
+    }
+    char buf[256];
+    for (int suffix = 1; ; suffix++) {
+        snprintf(buf, sizeof(buf), "%s_%d", name, suffix);
+        if (!tac_name_exists(st, buf)) {
+            return mc_strdup(buf);
+        }
+    }
+}
+
 int symtab_insert_kind(SymbolTable *st, const char *name, SymbolKind kind, DataType type, int line) {
     if (!st || !st->current || !name) return -1;
     if (symtab_lookup_current(st, name) != NULL) {
@@ -91,6 +116,7 @@ int symtab_insert_kind(SymbolTable *st, const char *name, SymbolKind kind, DataT
         exit(EXIT_FAILURE);
     }
     entry->name = mc_strdup(name);
+    entry->tac_name = make_unique_tac_name(st, name, kind);
     entry->kind = kind;
     entry->type = type;
     entry->scope_id = st->current->id;
@@ -183,6 +209,7 @@ void symtab_free(SymbolTable *st) {
         while (e) {
             SymbolEntry *next_e = e->next;
             free(e->name);
+            free(e->tac_name);
             free(e->scope_label);
             free(e);
             e = next_e;

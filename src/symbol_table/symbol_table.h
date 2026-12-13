@@ -27,8 +27,10 @@ static inline const char *sym_kind_to_str(SymbolKind k) {
 /* Represents one declared identifier in a specific scope */
 typedef struct SymbolEntry {
     char *name;
+    char *tac_name;       /* Disambiguated name for TAC/codegen when shadowed */
     SymbolKind kind;
     DataType type;
+    int array_size;       /* Element count for SYM_ARRAY */
     int scope_id;
     int scope_depth;
     char *scope_label;

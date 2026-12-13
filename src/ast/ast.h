@@ -44,6 +44,7 @@ typedef struct ASTNode {
     int line;
     DataType type;        /* Declared type or inferred expression type */
     char *name;           /* Variable/function name, operator, or string */
+    char *tac_name;       /* Unique name for TAC/codegen (NULL = use name) */
     int int_val;          /* Int/bool/char value, array size, or flags */
     double float_val;     /* Float value */
     struct ASTNode *c[4]; /* Child subtrees (e.g. for: init, cond, upd, body) */

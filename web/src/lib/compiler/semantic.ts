@@ -1,17 +1,19 @@
 import { DiagnosticItem, SymbolItem } from "@/lib/types";
 import { AstNode, DataType } from "./parser";
 
-interface ScopeEntry {
+export interface ScopeEntry {
   name: string;
+  tacName: string;
   kind: string;
   type: DataType;
+  arraySize?: number;
   scope: string;
   depth: number;
   line: number;
   paramTypes?: DataType[];
 }
 
-interface Scope {
+export interface Scope {
   id: number;
   label: string;
   depth: number;
@@ -26,6 +28,7 @@ const canAssign = (dst: DataType, src: DataType) =>
 export function runSemanticAnalysis(root: AstNode): {
   errors: DiagnosticItem[];
   symbolTable: SymbolItem[];
+  scopes: Scope[];
 } {
   const errors: DiagnosticItem[] = [];
   const allScopes: Scope[] = [];
@@ -71,10 +74,32 @@ export function runSemanticAnalysis(root: AstNode): {
     return undefined;
   };
 
-  const insert = (entry: Omit<ScopeEntry, "scope" | "depth">): boolean => {
-    if (lookupCurrent(entry.name)) return false;
-    current.entries.push({ ...entry, scope: current.label, depth: current.depth });
-    return true;
+  const usedTacNames = new Set<string>();
+
+  const makeUniqueTacName = (name: string, kind: string): string => {
+    if (kind === "func" || kind === "class" || !usedTacNames.has(name)) {
+      if (kind !== "func" && kind !== "class") usedTacNames.add(name);
+      return name;
+    }
+    for (let suffix = 1; ; suffix++) {
+      const candidate = `${name}_${suffix}`;
+      if (!usedTacNames.has(candidate)) {
+        usedTacNames.add(candidate);
+        return candidate;
+      }
+    }
+  };
+
+  const insert = (entry: Omit<ScopeEntry, "scope" | "depth" | "tacName">): ScopeEntry | null => {
+    if (lookupCurrent(entry.name)) return null;
+    const created: ScopeEntry = {
+      ...entry,
+      tacName: makeUniqueTacName(entry.name, entry.kind),
+      scope: current.label,
+      depth: current.depth,
+    };
+    current.entries.push(created);
+    return created;
   };
 
   const reportMissing = (name: string, line: number, ctx: string) => {
@@ -105,6 +130,7 @@ export function runSemanticAnalysis(root: AstNode): {
           reportMissing(name, n.line, "used before declaration");
           return (n.type = "<error>");
         }
+        n.tacName = found.tacName;
         return (n.type = found.type);
       }
 
@@ -119,6 +145,7 @@ export function runSemanticAnalysis(root: AstNode): {
           reportMissing(name, n.line, "in array access");
           return (n.type = "<error>");
         }
+        n.tacName = found.tacName;
         return (n.type = found.type);
       }
 
@@ -284,8 +311,11 @@ export function runSemanticAnalysis(root: AstNode): {
         inFunction = true;
         enterScope(n.name ?? "fn");
         for (const p of params) {
-          if (!insert({ name: p.name ?? "", kind: "param", type: p.type, line: p.line })) {
+          const pe = insert({ name: p.name ?? "", kind: "param", type: p.type, line: p.line });
+          if (!pe) {
             errors.push({ line: p.line, message: `Duplicate parameter '${p.name}'` });
+          } else {
+            p.tacName = pe.tacName;
           }
         }
         if (body) body.children.forEach(checkStmt);
@@ -303,7 +333,8 @@ export function runSemanticAnalysis(root: AstNode): {
             message: `Redeclaration of '${n.name}' in '${ex.scope}' (first at line ${ex.line})`,
           });
         } else {
-          insert({ name: n.name ?? "", kind: "var", type: n.type, line: n.line });
+          const created = insert({ name: n.name ?? "", kind: "var", type: n.type, line: n.line });
+          if (created) n.tacName = created.tacName;
         }
         if (n.children[0]) {
           const initT = checkExpr(n.children[0]);
@@ -317,12 +348,21 @@ export function runSemanticAnalysis(root: AstNode): {
         break;
       }
 
-      case "ArrayDecl":
+      case "ArrayDecl": {
         if ((n.arraySize ?? 0) <= 0) {
           errors.push({ line: n.line, message: `Array '${n.name}' size must be positive` });
         }
-        if (!insert({ name: n.name ?? "", kind: "array", type: n.type, line: n.line })) {
+        const ae = insert({
+          name: n.name ?? "",
+          kind: "array",
+          type: n.type,
+          arraySize: n.arraySize,
+          line: n.line,
+        });
+        if (!ae) {
           errors.push({ line: n.line, message: `Redeclaration of array '${n.name}'` });
+        } else {
+          n.tacName = ae.tacName;
         }
         for (const el of n.children) {
           const et = checkExpr(el);
@@ -331,6 +371,7 @@ export function runSemanticAnalysis(root: AstNode): {
           }
         }
         break;
+      }
 
       case "ArrayAssign": {
         const target = lookup(n.name ?? "");
@@ -341,11 +382,14 @@ export function runSemanticAnalysis(root: AstNode): {
         }
         if (!target) {
           reportMissing(n.name ?? "", n.line, "in array assignment");
-        } else if (!canAssign(target.type, rhs)) {
-          errors.push({
-            line: n.line,
-            message: `Invalid array assignment: cannot assign '${rhs}' to '${n.name}' (${target.type})`,
-          });
+        } else {
+          n.tacName = target.tacName;
+          if (!canAssign(target.type, rhs)) {
+            errors.push({
+              line: n.line,
+              message: `Invalid array assignment: cannot assign '${rhs}' to '${n.name}' (${target.type})`,
+            });
+          }
         }
         break;
       }
@@ -355,11 +399,14 @@ export function runSemanticAnalysis(root: AstNode): {
         const rhs = checkExpr(n.children[0]);
         if (!target) {
           reportMissing(n.name ?? "", n.line, "in assignment");
-        } else if (!canAssign(target.type, rhs)) {
-          errors.push({
-            line: n.line,
-            message: `Invalid assignment: cannot assign '${rhs}' to '${n.name}' (${target.type})`,
-          });
+        } else {
+          n.tacName = target.tacName;
+          if (!canAssign(target.type, rhs)) {
+            errors.push({
+              line: n.line,
+              message: `Invalid assignment: cannot assign '${rhs}' to '${n.name}' (${target.type})`,
+            });
+          }
         }
         break;
       }
@@ -367,8 +414,11 @@ export function runSemanticAnalysis(root: AstNode): {
       case "IncDecNode": {
         const target = lookup(n.name ?? "");
         if (!target) reportMissing(n.name ?? "", n.line, "in ++/--");
-        else if (!isNum(target.type)) {
-          errors.push({ line: n.line, message: "++/-- requires numeric variable" });
+        else {
+          n.tacName = target.tacName;
+          if (!isNum(target.type)) {
+            errors.push({ line: n.line, message: "++/-- requires numeric variable" });
+          }
         }
         break;
       }
@@ -455,5 +505,5 @@ export function runSemanticAnalysis(root: AstNode): {
     }
   }
 
-  return { errors, symbolTable };
+  return { errors, symbolTable, scopes: allScopes };
 }

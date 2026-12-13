@@ -8,148 +8,128 @@
 ---
 
 ## 1. Introduction
-Compilers translate high-level human-readable source code into lower-level representations by breaking the problem into well-defined, cooperating phases. While each phase—lexical analysis, syntax analysis, semantic analysis, and intermediate code generation—can be studied in isolation, a real compiler depends on clean interfaces and shared data structures connecting these stages.
-
-This project implements a complete compiler front-end and Three Address Code (TAC) generator for the custom MiniC language specified in the Compiler Construction Lab Project Manual, using **Flex**, **Bison**, and **C (C11)**.
+Compilers translate high-level source code into lower-level representations by breaking compilation into cooperating phases connected by clean data structures. This project implements a complete **6-phase compiler** for subsets of **C, C++, Java, and MiniC** using **Flex**, **Bison**, and **C (C11)** in `src/`, paired with a **Next.js** web studio in `web/` (including a TypeScript mirror of the 6 phases in `web/src/lib/compiler/` used when the local `minicc` binary is unavailable).
 
 ---
 
 ## 2. Objectives
-The project demonstrates:
-1. Tokenization of source programs with Flex, including comment stripping, line tracking, and lexical error reporting.
-2. Unambiguous Context-Free Grammar (CFG) design and LALR(1) parsing with Bison, including basic error recovery.
-3. Construction and traversal of an Abstract Syntax Tree (AST) that decouples parsing from semantic validation and code generation.
-4. Nested lexical block scoping using a parent-linked Symbol Table.
-5. Static type checking and semantic error detection with line-numbered diagnostics.
-6. Linear Three Address Code (TAC) generation for expressions and control-flow constructs (`if`, `if-else`, `while`, `print`).
+The project demonstrates all six classical compiler phases:
+1. **Lexical Analysis (`src/lexer/lexer.l`):** Tokenization with Flex, comment/preprocessor handling, line tracking, and lexical error diagnostics.
+2. **Syntax Analysis & AST (`src/parser/parser.y`, `src/ast/`):** Conflict-free LALR(1) parsing with Bison, operator precedence, dangling-`else` disambiguation, statement-level error recovery, and `ASTNode` tree construction.
+3. **Semantic Analysis & Symbol Table (`src/semantic/`, `src/symbol_table/`):** Nested lexical scoping, declaration/scope validation, static type checking, function call/return validation, and shadowed variable disambiguation.
+4. **Intermediate Code Generation (`src/tac/`):** Linear Three Address Code (TAC) generation for expressions, control flow, arrays, functions, and I/O.
+5. **Code Optimization (`src/optimizer/`):** Iterative constant folding, algebraic simplification, copy propagation, and dead code elimination on TAC.
+6. **Target Code Generation (`src/codegen/`):** Translation of optimized TAC into x86-64 NASM assembly following the System V AMD64 calling convention.
 
 ---
 
-## 3. Language Specification
-The compiler implements the fixed language specification in Section 5 of the Project Manual:
-- **Primitive Types:** `int` (signed integer), `float` (floating-point), `bool` (`true` / `false`).
-- **Statements:** Variable declarations (`int x;`, `int x = 5;`), assignments (`x = 5;`), `if`, `if-else`, `while`, `print`, and nested blocks (`{ ... }`).
-- **Operators:**
-  - Arithmetic: `+`, `-`, `*`, `/`, `%` (plus unary `-`)
-  - Relational: `<`, `>`, `<=`, `>=`, `==`, `!=`
-  - Logical: `&&`, `||`, `!`
-- **Lexical Elements:** Braces `{ }`, parentheses `( )`, semicolon `;`, identifiers (`[a-zA-Z_][a-zA-Z0-9_]*`), integer literals (`42`), floating-point literals (`3.14`), boolean literals (`true`, `false`), single-line (`//`) and block (`/* ... */`) comments.
+## 3. Supported Language Subset
+The compiler accepts a unified grammar covering common constructs across C, C++, Java, and MiniC:
+- **Types:** `int`, `float`, `double` (mapped to `float`), `bool` / `boolean`, `char`, `String` / `string`, `Scanner`, `void`.
+- **Declarations & Data:** Scalar variables, fixed-size and initializer-list arrays (`int a[3] = {1, 2, 3};`), functions with parameters and recursion, and class wrappers (`class ... { ... }`).
+- **Statements:** Assignments (`=`, `+=`, `-=`, `*=`, `/=`, `++`, `--`), array element assignments, `if` / `if-else`, `while`, `for`, `return`, blocks (`{ ... }`), output (`print`, `printf`, `cout`, `System.out.println` / `print`), and input (`scanf`, `cin`, `Scanner` method calls).
+- **Operators:** Arithmetic (`+`, `-`, `*`, `/`, `%`, unary `-`), relational (`<`, `>`, `<=`, `>=`, `==`, `!=`), logical (`&&`, `||`, `!`), and address-of (`&`).
 
-For the complete formal Context-Free Grammar ($G = (V, \Sigma, R, S)$), see [CFG_Specification.md](CFG_Specification.md).
+For the complete formal Context-Free Grammar ($G = (V, \Sigma, R, S)$) taken directly from `src/parser/parser.y`, see [CFG_Specification.md](CFG_Specification.md).
 
 ---
 
 ## 4. Compiler Architecture
-The compiler follows a five-stage pipeline coordinated by `src/main.c`:
+The compiler follows a **six-phase pipeline** coordinated by `src/main.c`:
 
 ```mermaid
 flowchart TD
-    A["Source File (.mc / .txt)"] --> B["Lexical Analyzer (Flex: lexer.l)"]
-    B -->|"Token Stream + Line Numbers"| C["Syntax Analyzer (Bison: parser.y)"]
-    C -->|"Abstract Syntax Tree (AST)"| D["Semantic Analyzer (semantic.c)"]
+    A["Source File (.c / .cpp / .java / .mc)"] --> B["Phase 1: Lexical Analyzer (Flex: lexer.l)"]
+    B -->|"Token Stream + Line Numbers"| C["Phase 2: Syntax Analyzer (Bison: parser.y + ast.c)"]
+    C -->|"Abstract Syntax Tree (AST)"| D["Phase 3: Semantic Analyzer (semantic.c)"]
     D <-->|"Insert / Lookup / Scopes"| E["Symbol Table (symbol_table.c)"]
-    D -->|"Type-Annotated AST"| F["Intermediate Code Gen (tac.c)"]
-    F --> G["Three Address Code (TAC) Output"]
+    D -->|"Type-Annotated AST"| F["Phase 4: Intermediate Code Gen (tac.c)"]
+    F -->|"Raw TAC"| G["Phase 5: Code Optimizer (optimizer.c)"]
+    G -->|"Optimized TAC"| H["Phase 6: x86-64 Code Gen (codegen.c)"]
+    H --> I["x86-64 NASM Assembly Output"]
 ```
 
-If any lexical or syntax error occurs during parsing, compilation halts before semantic analysis. If semantic analysis detects errors, all semantic errors are reported before halting so TAC is never generated for an invalid program.
+If any lexical or syntax error occurs, compilation halts before semantic analysis. If semantic analysis detects errors, all semantic errors are reported before halting so TAC, optimization, and assembly are not generated for an invalid program. `src/main.c` supports both CLI output (`--opt`, `--asm`, `--all`) and structured `--json` output for the Next.js API bridge (`web/src/app/api/compile/route.ts`).
 
 ---
 
-## 5. Lexer Design
-Implemented in `src/lexer/lexer.l` using Flex (`%option yylineno noyywrap nounput noinput`):
-- **Keywords vs. Identifiers:** All keyword patterns (`int`, `float`, `bool`, `if`, `else`, `while`, `print`, `true`, `false`) are placed *before* the generic `{ID}` rule so Flex's longest-match and first-match rules classify keywords properly.
-- **Literals:** `{DIGIT}+"."{DIGIT}+` matches `FLOAT_LIT` before `{DIGIT}+` matches `INT_LIT`.
-- **Comments & Whitespace:** Whitespace `[ \t\r\n]+` and single-line comments `//.*` are discarded. Multi-line block comments `/* ... */` use an exclusive start state `%x COMMENT` to track newlines accurately and detect unterminated block comments at `<<EOF>>` with the opening line number.
-- **Error Handling:** A catch-all `.` rule prints `Lexical Error (line N): Invalid character/token '...'`, increments `lex_error_count`, and continues scanning so multiple lexical errors can be reported in a single pass.
+## 5. Phase 1 — Lexer Design (`src/lexer/lexer.l`)
+Implemented with Flex (`%option yylineno noyywrap nounput noinput`):
+- **Keywords vs. Identifiers:** All keyword patterns are placed before `{ID}` so Flex's longest-match and first-match rules classify keywords accurately.
+- **Literals & Directives:** Matches string literals, character literals, `FLOAT_LIT`, `INT_LIT`, `BOOL_LIT`, and preprocessor lines (`#include`, `#define`, etc.).
+- **Comments & Whitespace:** Discards whitespace and `//` line comments; handles `/* ... */` block comments using an exclusive start state `%x COMMENT` and reports unterminated block comments at `<<EOF>>`.
+- **Token Recording & Errors:** Every emitted token is recorded for Phase 1 display (`--json`), and invalid characters are caught by a fallback `.` rule with line numbers so scanning can continue.
 
 ---
 
-## 6. Parser Design
-Implemented in `src/parser/parser.y` using GNU Bison:
-- **Unambiguous Expression Grammar:** Operator precedence (`||` < `&&` < `== !=` < `< > <= >=` < `+ -` < `* / %` < `! -` < primary) and associativity are encoded directly in stratified grammar rules (`or_expr` down to `primary_expr`).
-- **Conflict Resolution:**
-  - The classic dangling-`else` ambiguity is resolved cleanly via `%nonassoc LOWER_THAN_ELSE` and `%nonassoc KW_ELSE`.
-  - Bison reports **0 shift/reduce** and **0 reduce/reduce** conflicts.
-- **Error Recovery & Reporting:** Uses `%define parse.error verbose` for informative diagnostics and a statement-level recovery rule `stmt: error ';' { yyerrok; $$ = NULL; }` plus `%destructor` cleanup to avoid memory leaks during error recovery.
+## 6. Phase 2 — Parser & AST (`src/parser/parser.y`, `src/ast/`)
+- **Bison Grammar:** Uses `%left` and `%right` precedence declarations directly on `expr` (from `||` lowest up to unary `!`, `-`, `&` highest) and `%nonassoc LOWER_THAN_ELSE` / `KW_ELSE` to resolve the dangling-`else` ambiguity with **0 shift/reduce** and **0 reduce/reduce** conflicts.
+- **Error Recovery:** Uses `%define parse.error verbose`, statement-level recovery (`error ';' { yyerrok; $$ = NULL; }`), and `%destructor` rules to free AST nodes and strings on parse errors.
+- **Uniform AST (`ASTNode`):** Defined in `src/ast/ast.h` and `src/ast/ast.c` with `kind`, `line`, `type`, `name`, `tac_name`, `int_val`, `float_val`, up to 4 children `c[0..3]`, and a sibling `next` pointer. Supports indented text printing (`ast_print`) and JSON export (`ast_print_json`).
 
 ---
 
-## 7. Abstract Syntax Tree (AST)
-Defined in `src/ast/ast.h` and `src/ast/ast.c`:
-- **Node Structure:** A tagged union (`ASTNode`) storing `kind` (`ASTNodeKind`), `line`, `inferred_type` (`DataType`), `next` (for statement lists inside blocks), and kind-specific payloads (`decl`, `assign`, `if_stmt`, `while_stmt`, `print_stmt`, `bin_op`, `un_op`, literals, `var`).
-- **Construction & Visualization:** Bison actions construct AST nodes bottom-up without syntactic punctuation (`(`, `)`, `;`). `ast_print()` renders an indented tree view to `stdout`, and `ast_export_dot()` optionally exports Graphviz `.dot` graphs (`--dot`).
+## 7. Phase 3 — Semantic Analysis & Symbol Table (`src/semantic/`, `src/symbol_table/`)
+- **Scoped Symbol Table:** Parent-linked `Scope` nodes (`global` → class/function → nested blocks) plus a chronological list (`all_scopes_head`) retaining exited scopes so out-of-scope uses are reported as scope violations citing the original declaration line.
+- **Static Checks:** Validates undeclared identifiers, same-scope redeclarations, scope violations, numeric/boolean operator rules, `if`/`while`/`for` boolean conditions, array index types, function argument counts/types, and return types. Allows `int` → `float` widening on assignments, initializers, arguments, and returns.
+- **Shadowed Variable Disambiguation:** Each `SymbolEntry` keeps its original `name` for AST, symbol table, and diagnostics, while receiving a unique `tac_name` (`x`, `x_1`, `x_2`, ...) whenever a local shadows an outer variable or collides with a local in another function.
 
 ---
 
-## 8. Semantic Analysis
-Implemented in `src/semantic/semantic.c`:
-- **Rules Enforced:**
-  1. **Undeclared Variable Use:** Looking up variables in the active scope chain; if missing everywhere, reports an undeclared variable error.
-  2. **Scope Violation:** If a variable is not visible in active scopes, `symtab_lookup_any_scope()` checks closed inner blocks so the error specifically identifies that the variable was used outside its declared block and cites its declaration line.
-  3. **Redeclaration:** Checked in the innermost scope only (`symtab_lookup_current`), allowing inner-block shadowing while rejecting duplicate declarations in the same scope.
-  4. **Type Checking & Invalid Expressions:**
-     - `+`, `-`, `*`, `/` require numeric (`int` or `float`) operands; `int` + `float` promotes to `float`.
-     - `%` requires `int` operands and yields `int`.
-     - `<`, `>`, `<=`, `>=` require numeric operands and yield `bool`.
-     - `==`, `!=` require compatible operands (both numeric or both `bool`) and yield `bool`.
-     - `&&`, `||`, `!` require `bool` operands and yield `bool`.
-     - `if` and `while` conditions must evaluate to `bool`.
-  5. **Invalid Assignment / Initialization:** Allows exact type matches and safe `int` $\rightarrow$ `float` widening; rejects `float` $\rightarrow$ `int` and any `bool` $\leftrightarrow$ numeric assignment.
+## 8. Phase 4 — Intermediate Code Generation (`src/tac/tac.c`)
+- Traverses the type-annotated AST to produce a linear linked list of `TACInstr` instructions (`assign`, `binary`, `unary`, `label`, `goto`, `ifFalse`, `print`, `read`, `param`, `call`, `return`, `funcBegin`, `funcEnd`) with temporaries (`t1`, `t2`, ...) and labels (`L1`, `L2`, ...).
+- Uses disambiguated `tac_name` identifiers so shadowed variables and cross-function locals never overwrite each other.
+- Emits element-wise assignments (`a[0] = ...`, `a[1] = ...`) for array initializers, and lowers `if`, `if-else`, `while`, `for`, `++`/`--`, and function calls cleanly.
 
 ---
 
-## 9. Symbol Table
-Implemented in `src/symbol_table/symbol_table.h` and `src/symbol_table/symbol_table.c`:
-- **Data Structure:** A stack of parent-linked `Scope` nodes (`current` points to the active block scope, with `parent` walking outward to `global`), plus a chronological list (`all_scopes_head`) retaining exited scopes for post-analysis inspection and scope-violation diagnostics.
-- **Entry Fields:** `name`, `type` (`int`/`float`/`bool`), `scope_id`, `scope_depth`, `scope_label`, and `line_declared`.
-- **Operations:** `symtab_enter_scope`, `symtab_exit_scope`, `symtab_insert`, `symtab_lookup`, `symtab_lookup_current`, `symtab_lookup_any_scope`, `symtab_print`, and `symtab_free`.
+## 9. Phase 5 — Code Optimization (`src/optimizer/optimizer.c`)
+Clones the raw TAC and runs up to 6 fixed-point iterations of three optimization passes, recording human-readable pass notes and before/after instruction counts:
+1. **Constant Folding & Algebraic Simplification (`fold_constants`):** Evaluates constant integer expressions (`2 + 3 → 5`, unary `-`, comparisons) and simplifies identities (`x + 0 → x`, `x - 0 → x`, `x * 1 → x`, `x / 1 → x`, `x * 0 → 0`).
+2. **Copy Propagation (`propagate_copies`):** Replaces single-use temporary copies (`t1 = v; dst = t1` → `dst = v`).
+3. **Dead Code Elimination (`eliminate_dead_code`):** Removes unused temporary assignments and unreachable instructions immediately following `goto` or `return` until the next label or function boundary.
 
 ---
 
-## 10. Intermediate Code Generation (TAC)
-Implemented in `src/tac/tac.c`:
-- **Strategy:** Recursive AST traversal producing a linear linked list of `TACInstr` records using generated temporaries (`t1`, `t2`, ...) and labels (`L1`, `L2`, ...).
-- **Expressions:** Literals and variables return their operand strings directly to avoid redundant temporaries; binary and unary operations allocate fresh temporaries (`t1 = b * 2`, `t2 = a + t1`).
-- **Control Flow:**
-  - `if (cond) S`: evaluates `cond` into `t`, emits `ifFalse t goto L_end`, emits `S`, places `L_end:`.
-  - `if (cond) S1 else S2`: emits `ifFalse t goto L_else`, `S1`, `goto L_end`, `L_else:`, `S2`, `L_end:`.
-  - `while (cond) S`: places `L_start:`, evaluates `cond` into `t`, emits `ifFalse t goto L_end`, emits `S`, emits `goto L_start`, places `L_end:`.
+## 10. Phase 6 — Target Code Generation (`src/codegen/codegen.c`)
+Translates optimized TAC into **x86-64 NASM assembly** targeting the **System V AMD64 ABI**:
+- **Stack Frames & Recursion:** Allocates 16-byte-aligned stack frames (`[rbp - offset]`) per function for parameters, locals, local arrays (`8 * array_size` bytes), and temporaries so recursive functions preserve each call's state; only true top-level globals are placed in `section .data`.
+- **Calling Convention:** Saves incoming parameters from `rdi, rsi, rdx, rcx, r8, r9` (integers/pointers), `xmm0..xmm7` (floats), and `[rbp + 16 + ...]` (stack overflow), and passes arguments in the matching registers/stack slots with 16-byte stack alignment at `call`.
+- **Arrays:** Computes indexed element addresses with `lea` + scaled index addressing (`[r10 + r11*8]`).
+- **Floating-Point (SSE):** Stores float literals in `.data` and emits SSE scalar double instructions (`movsd`, `addsd`, `subsd`, `mulsd`, `divsd`, `ucomisd`, `cvtsi2sd`, `xorpd`).
+- **Strings & I/O:** Pools string literals in `.data` and loads their addresses via `lea`; selects `fmt_int`, `fmt_float`, or `fmt_str` (with `eax = 1` for float varargs and `xor eax, eax` otherwise) for `printf` and `fmt_in_i` / `fmt_in_f` for `scanf`.
 
 ---
 
-## 11. Challenges and Solutions
-1. **Bison `%destructor` vs. Accepted `ast_root`:** Initially, placing the start symbol `program` in Bison's `%destructor` caused Bison's cleanup at `YYACCEPT` to free `ast_root` prematurely, leading to a double-free crash in `main()`. Removing `program` from `%destructor` and clearing `$$ = NULL` after storing `ast_root` resolved this cleanly.
-2. **Shift/Reduce Conflict on Error Recovery:** Having both `stmt_list error ';'` and `block: '{' error '}'` introduced 1 shift/reduce conflict after `'{'` because `stmt_list` had an empty reduction before `error`. Moving error recovery to `stmt: error ';' { yyerrok; $$ = NULL; }` eliminated the conflict completely (0 conflicts).
-3. **Distinguishing Undeclared Variables from Scope Violations:** A standard popping scope stack discards closed block scopes, making an out-of-scope variable indistinguishable from a never-declared variable. Retaining closed scopes in a secondary list (`all_scopes_head`) enabled exact scope-violation diagnostics with the original declaration line.
+## 11. Testing Summary
+Automated tests under `tests/` are run via `mingw32-make test` (`tests/run_tests.ps1`) or `make test` (`tests/run_tests.sh`), checking both default output (against `.expected.txt`) and `--all` output (verifying optimized TAC and x86-64 assembly for every valid case):
+
+| Test File | Category | Expected Result |
+|-----------|----------|-----------------|
+| `tests/valid/test_valid_full.mc` | Loops, branches, mixed int/float arithmetic, nested block | Exit 0; AST, Symbol Table, TAC, Optimized TAC, x86-64 Assembly |
+| `tests/valid/test_valid_shadowing.mc` | Nested block shadowing & cross-function same-named locals | Exit 0; unique TAC names (`x`, `x_1`, `x_2`) & distinct stack slots |
+| `tests/valid/test_valid_arrays.mc` | Array initializer list, indexed read & write | Exit 0; element-wise init TAC & scaled `[r10 + r11*8]` assembly |
+| `tests/valid/test_valid_recursion.mc` | Recursive function with parameter, float SSE, string `print` | Exit 0; stack-frame recursion, `movsd`/`addsd`, `.data` string pool |
+| `tests/invalid/test_lex_error.mc` | Lexical errors (`@`, `#`, `$`) | Exit 1; lexical errors with line numbers |
+| `tests/invalid/test_syntax_error.mc` | Syntax errors + recovery | Exit 1; syntax errors reported across statements |
+| `tests/invalid/test_sem_undeclared.mc` | Semantic: Undeclared variables | Exit 1; undeclared errors |
+| `tests/invalid/test_sem_redeclaration.mc` | Semantic: Same-scope redeclaration | Exit 1; redeclaration errors |
+| `tests/invalid/test_sem_scope_violation.mc` | Semantic: Out-of-scope variable access | Exit 1; scope violation citing declaration line |
+| `tests/invalid/test_sem_type_mismatch.mc` | Semantic: Type mismatch | Exit 1; type mismatch diagnostics |
+| `tests/invalid/test_sem_invalid_assign.mc` | Semantic: Invalid assignment | Exit 1; assignment type errors |
+| `tests/invalid/test_sem_invalid_expr.mc` | Semantic: Invalid expressions | Exit 1; operator type errors |
 
 ---
 
-## 12. Testing Summary
-All tests under `tests/` were executed via `make test` (`tests/run_tests.ps1` / `tests/run_tests.sh`) with paired `.expected.txt` reference files:
-
-| Test File | Category | Expected Result | Status |
-|-----------|----------|-----------------|--------|
-| `tests/valid/test_valid_full.mc` | Valid program (loops, branches, mixed arithmetic, nested block) | Compiles to AST, Symbol Table, TAC (exit 0) | Passed |
-| `tests/invalid/test_lex_error.mc` | Lexical errors (`@`, `#`, `$`) | Lexical errors reported with line numbers (exit 1) | Passed |
-| `tests/invalid/test_syntax_error.mc` | Syntax errors + error recovery | Multiple syntax errors reported across statements (exit 1) | Passed |
-| `tests/invalid/test_sem_undeclared.mc` | Semantic: Undeclared variables | Errors reported at lines 4 and 5 (exit 1) | Passed |
-| `tests/invalid/test_sem_redeclaration.mc` | Semantic: Same-scope redeclaration | Errors reported at lines 3 and 5 (exit 1) | Passed |
-| `tests/invalid/test_sem_scope_violation.mc` | Semantic: Out-of-scope access | Scope violation reported at line 11 citing line 6 (exit 1) | Passed |
-| `tests/invalid/test_sem_type_mismatch.mc` | Semantic: Type mismatch (`bool b = 5 + 3.2;`, etc.) | Type mismatch errors reported (exit 1) | Passed |
-| `tests/invalid/test_sem_invalid_assign.mc` | Semantic: Invalid assignment | Type errors for `bool->int`, `float->int`, `int->bool` (exit 1) | Passed |
-| `tests/invalid/test_sem_invalid_expr.mc` | Semantic: Invalid expressions | Type errors for `&&`, `!`, `%`, `<`, `+` misuse (exit 1) | Passed |
+## 12. Conclusion
+This project integrates all six phases of a compiler—Flex lexical analysis, conflict-free Bison parsing, AST construction, block-scoped semantic analysis with variable disambiguation, TAC generation, multi-pass TAC optimization, and System V AMD64 x86-64 assembly generation—alongside a Next.js web interface and TypeScript fallback engine for interactive inspection.
 
 ---
 
-## 13. Conclusion
-This project successfully integrates Flex, Bison, a hierarchical AST, a block-scoped Symbol Table, a static Semantic Analyzer, and a Three Address Code generator into a modular C compiler front-end. Building the complete pipeline demonstrated how lexical tracking, unambiguous grammar design, AST representation, and scope/type validation depend directly on one another.
-
----
-
-## 14. References
+## 13. References
 1. Alfred V. Aho, Monica S. Lam, Ravi Sethi, Jeffrey D. Ullman — *Compilers: Principles, Techniques, and Tools* (2nd Edition, Dragon Book).
 2. John Levine — *flex & bison*, O'Reilly Media.
 3. GNU Bison Manual — https://www.gnu.org/software/bison/manual/
 4. Flex Manual — https://westes.github.io/flex/manual/
-5. Metropolitan University CSE — *Compiler Construction Lab Project Manual*.
+5. System V Application Binary Interface (AMD64 Architecture Processor Supplement).
+6. Metropolitan University CSE — *Compiler Construction Lab Project Manual*.

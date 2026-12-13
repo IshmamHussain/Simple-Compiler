@@ -160,6 +160,7 @@ void ast_free(ASTNode *node) {
         ASTNode *next = node->next;
         for (int i = 0; i < 4; i++) ast_free(node->c[i]);
         free(node->name);
+        free(node->tac_name);
         free(node);
         node = next;
     }
