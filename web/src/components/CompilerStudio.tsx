@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Play, Loader2, Terminal, Eraser } from "lucide-react";
 import { CODE_PRESETS, LANGUAGE_META } from "@/lib/presets";
 import { CompileResult, PhaseId, SourceLanguage } from "@/lib/types";
@@ -18,15 +18,23 @@ export function CompilerStudio() {
   const [result, setResult] = useState<CompileResult | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [apiError, setApiError] = useState<string | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const runCompile = useCallback(
     async (srcCode: string, srcLang: SourceLanguage, srcStdin: string) => {
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
       setLoading(true);
       setApiError(null);
+      setResult(null);
+
       try {
         const res = await fetch("/api/compile", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             code: srcCode,
             language: srcLang,
@@ -34,6 +42,8 @@ export function CompilerStudio() {
           }),
         });
         const data = await res.json();
+        if (controller.signal.aborted) return;
+
         if (!res.ok) {
           setApiError(data.error || "Compilation failed.");
           return;
@@ -45,40 +55,58 @@ export function CompilerStudio() {
         else if (parsed.phases.syntax.status === "failed") setActivePhase("syntax");
         else if (parsed.phases.semantic.status === "failed") setActivePhase("semantic");
       } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") return;
         setApiError(
           err instanceof Error ? err.message : "Failed to reach /api/compile"
         );
       } finally {
-        setLoading(false);
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+          setLoading(false);
+        }
       }
     },
     []
   );
 
   useEffect(() => {
-    runCompile(CODE_PRESETS[0].code, "c", CODE_PRESETS[0].stdin ?? "");
-  }, [runCompile]);
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   const handleLanguageChange = (lang: SourceLanguage) => {
+    if (lang === language) return;
+
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+
     setLanguage(lang);
+    setLoading(false);
+    setResult(null);
+    setApiError(null);
+    setActivePhase("lexical");
+
     const preset = CODE_PRESETS.find(
       (p) => p.id === LANGUAGE_META[lang].defaultPresetId
     );
     if (preset) {
-      const nextStdin = preset.stdin ?? "";
       setCode(preset.code);
-      setStdinText(nextStdin);
-      runCompile(preset.code, lang, nextStdin);
+      setStdinText(preset.stdin ?? "");
     }
   };
 
-  const errorLines: number[] = result
-    ? [
-        ...result.phases.lexical.errors.map((e) => e.line),
-        ...result.phases.syntax.errors.map((e) => e.line),
-        ...result.phases.semantic.errors.map((e) => e.line),
-      ]
-    : [];
+  const errorLines = useMemo<number[]>(
+    () =>
+      result
+        ? [
+            ...result.phases.lexical.errors.map((e) => e.line),
+            ...result.phases.syntax.errors.map((e) => e.line),
+            ...result.phases.semantic.errors.map((e) => e.line),
+          ]
+        : [],
+    [result]
+  );
 
   const exec = result?.execution;
 
@@ -222,7 +250,9 @@ export function CompilerStudio() {
                 )}
               </div>
               <div className="flex-1 bg-[#0c0f16] p-3 overflow-auto font-mono text-xs leading-5">
-                {!exec ? (
+                {loading ? (
+                  <span className="text-[#475569]">Running...</span>
+                ) : !exec ? (
                   <span className="text-[#475569]">Run to see output...</span>
                 ) : exec.stdout || exec.stderr ? (
                   <>
@@ -257,7 +287,9 @@ export function CompilerStudio() {
               <PhasePanels phase={activePhase} result={result} />
             ) : (
               <p className="text-xs text-[#64748b] py-8 text-center">
-                Compiling...
+                {loading
+                  ? "Compiling..."
+                  : "Click Compile & Run to inspect all 6 compiler phases."}
               </p>
             )}
           </div>
