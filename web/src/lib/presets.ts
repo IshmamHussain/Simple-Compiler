@@ -11,82 +11,64 @@ export interface CodePreset {
 export const CODE_PRESETS: CodePreset[] = [
   {
     id: "c-valid",
-    label: "C — Functions & Loops",
+    label: "C — Simple Arithmetic",
     language: "c",
     stdin: "",
     code: `#include <stdio.h>
 
-int add(int a, int b) {
-    return a + b;
-}
-
 int main() {
-    int x = 2 + 3 * 4;
-    int y = 5;
-    int sum = add(x, y);
+    // Constant expressions folded at compile time (Phase 5)
+    int base = 10 + 20 * 2;
+    int bonus = (100 - 40) / 3;
+    int result = base + bonus;
 
-    for (int i = 0; i < 3; i++) {
-        sum += i;
-    }
+    // Algebraic simplification (x + 0 -> x)
+    int total = result + 0;
 
-    if (sum > 15) {
-        printf("Sum = %d\\n", sum);
-    } else {
-        printf("Small = %d\\n", sum);
-    }
+    printf("De Compiler Ready!\\n");
+    printf("base = %d, result = %d\\n", base, total);
     return 0;
 }`,
   },
   {
     id: "cpp-valid",
-    label: "C++ — Logic & cout",
+    label: "C++ — Simple Arithmetic",
     language: "cpp",
     stdin: "",
     code: `#include <iostream>
 using namespace std;
 
-int square(int n) {
-    return n * n;
-}
-
 int main() {
-    int base = 2 + 3;
-    bool active = true;
-    int result = square(base);
+    // Constant expressions folded at compile time (Phase 5)
+    int base = 10 + 20 * 2;
+    int bonus = (100 - 40) / 3;
+    int result = base + bonus;
 
-    while (result > 20 && active) {
-        result -= 5;
-    }
+    // Algebraic simplification (x * 1 -> x)
+    int total = result * 1;
 
-    if (active && result >= 15) {
-        cout << "Result: " << result << endl;
-    }
+    cout << "De Compiler Ready!" << endl;
+    cout << "base = " << base << ", result = " << total << endl;
     return 0;
 }`,
   },
   {
     id: "java-valid",
-    label: "Java — Class & Methods",
+    label: "Java — Simple Arithmetic",
     language: "java",
     stdin: "",
-    code: `import java.util.*;
-
-public class Main {
-    static int multiply(int a, int b) {
-        return a * b;
-    }
-
+    code: `public class Main {
     public static void main(String[] args) {
-        int a = 3 + 3;
-        int b = 7;
-        boolean ok = true;
-        int prod = multiply(a, b);
+        // Constant expressions folded at compile time (Phase 5)
+        int base = 10 + 20 * 2;
+        int bonus = (100 - 40) / 3;
+        int result = base + bonus;
 
-        if (ok && prod > 40) {
-            System.out.println(prod);
-        } else {
-            System.out.println(a);
-        }
+        // Algebraic simplification (x + 0 -> x)
+        int total = result + 0;
+
+        System.out.println("De Compiler Ready!");
+        System.out.println(total);
     }
 }`,
   },
